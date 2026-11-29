@@ -32,6 +32,20 @@ private fun JsonObject.strings(key: String) = (this[key] as? JsonArray)?.mapNotN
 
 private fun ChatState.add(item: Item) = copy(items = items + item)
 
+/** Turns a stored session's messages (from `session.resume`) into transcript rows. */
+fun transcript(messages: JsonArray): List<Item> = messages.flatMap { m ->
+    val o = m as? JsonObject ?: return@flatMap emptyList()
+    val text = o["text"].str().orEmpty()
+    if (o["display_kind"].str() == "hidden") return@flatMap emptyList()
+    when (o["role"].str()) {
+        "user" -> if (text.isBlank() || text.startsWith("[System:")) emptyList() else listOf(UserMsg(text))
+        "assistant" -> listOfNotNull(
+            o["reasoning"].str()?.takeIf { it.isNotBlank() }?.let(::Thinking), text.takeIf { it.isNotBlank() }?.let(::AssistantMsg))
+        "tool" -> listOf(ToolCall(o["tool_call_id"].str().orEmpty(), o["name"].str() ?: "tool", o["context"].str().orEmpty(), done = true))
+        else -> emptyList()
+    }
+}
+
 /** Folds one gateway frame into the transcript. Pure, so the whole turn logic is unit-tested. */
 fun ChatState.reduce(frame: Frame): ChatState = when (frame) {
     is Frame.Reply -> this

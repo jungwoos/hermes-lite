@@ -62,7 +62,11 @@ fun App(vm: AppViewModel = viewModel()) {
     val ui by vm.ui.collectAsState()
     MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            if (ui.connected) ChatScreen(ui, vm) else ConnectScreen(ui, vm::connect)
+            when {
+                !ui.connected -> ConnectScreen(ui, vm::connect)
+                ui.open -> ChatScreen(ui, vm)
+                else -> HomeScreen(ui, vm)
+            }
         }
     }
 }

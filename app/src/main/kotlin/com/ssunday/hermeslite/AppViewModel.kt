@@ -8,10 +8,12 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ssunday.hermeslite.chat.Ask
+import com.ssunday.hermeslite.chat.AssistantMsg
 import com.ssunday.hermeslite.chat.ChatState
 import com.ssunday.hermeslite.chat.Notice
 import com.ssunday.hermeslite.chat.UserMsg
 import com.ssunday.hermeslite.chat.reduce
+import com.ssunday.hermeslite.chat.transcript
 import com.ssunday.hermeslite.net.Frame
 import com.ssunday.hermeslite.net.HermesClient
 import com.ssunday.hermeslite.net.HermesException
@@ -20,7 +22,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.io.IOException
@@ -38,7 +43,20 @@ data class UiState(
     val url: String = "",
     val user: String = "",
     val chat: ChatState = ChatState(),
+    /** A chat is on screen (otherwise the home list is). */
+    val open: Boolean = false,
+    /** Title to show until the host names the session: the row's title or the bot's name. */
+    val chatName: String? = null,
+    val isBot: Boolean = false,
+    val tab: Int = 1,
+    val sessions: List<SessionRow> = emptyList(),
+    val bots: List<Bot> = emptyList(),
 )
+
+data class SessionRow(val id: String, val title: String, val preview: String, val startedAt: Double)
+
+/** A Hermes Profile shown as a contact; [chatId] is its one ongoing "Bot Chat", if it has one yet. */
+data class Bot(val name: String, val label: String, val description: String, val preview: String, val chatId: String?)
 
 /** Encrypts the saved password with a key that never leaves the Android Keystore. */
 private object Vault {
@@ -69,12 +87,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val ui: StateFlow<UiState> = _ui
 
     private var client: HermesClient? = null
+    private var profile = DEFAULT_PROFILE
+    /** Runtime id of the session on screen; null until it is created or attached. */
     private var sessionId: String? = null
+    /** Bumped on every open/close so a slow attach can't land on a chat the user already left. */
+    private var opened = 0
 
     init { reconnect() }
 
     private fun text(id: Int) = getApplication<Application>().getString(id)
     private fun chat(change: ChatState.() -> ChatState) = _ui.update { it.copy(chat = it.chat.change()) }
+    private fun fail(e: Exception) = chat { copy(items = items + Notice(e.message ?: text(R.string.err_unreachable)), running = false) }
 
     /** Signs in again with the saved password, if there is one. */
     fun reconnect() {
@@ -108,11 +131,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prefs.edit().putString("url", url).putString("user", user).putString("pass", Vault.seal(pass)).apply()
             client?.close()
             client = next
-            // shortcut: a reconnect starts a fresh session instead of resuming and replaying the old one;
-            // upgrade with session.resume when sessions land (M2).
-            val keepTranscript = _ui.value.lost
+            // shortcut: after a reconnect the open chat keeps its rows but is detached (the next message
+            // starts a new session); upgrade by re-running session.resume on the stored id.
             sessionId = null
-            _ui.update { it.copy(connected = true, busy = false, lost = false, chat = if (keepTranscript) it.chat.copy(running = false, ask = null) else ChatState()) }
+            _ui.update { it.copy(connected = true, busy = false, lost = false, chat = it.chat.copy(running = false, ask = null)) }
+            refresh()
             try {
                 for (frame in next.frames) onFrame(next, frame)
             } catch (e: Exception) {
@@ -137,16 +160,95 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (mine) chat { reduce(frame) }
     }
 
+    /** Reloads the home lists: recent sessions of the default profile, and every profile as a bot. */
+    fun refresh() {
+        val c = client ?: return
+        viewModelScope.launch {
+            runCatching {
+                // shortcut: only the default profile's 100 newest sessions, searched on the device;
+                // upgrade to a profile filter and /api/sessions/search when someone needs more.
+                val rows = (c.call("session.list", buildJsonObject { put("profile", DEFAULT_PROFILE); put("limit", 100) }) as JsonObject)["sessions"] as? JsonArray
+                _ui.update { ui -> ui.copy(sessions = rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
+                    // Scheduled and machine-made sessions are not conversations to pick up.
+                    if (o["source"].str() in setOf("cron", "kanban", "oneshot", "subagent", "tool")) return@let null
+                    SessionRow(o["resolved_id"].str() ?: o["id"].str() ?: return@let null, o["title"].str().orEmpty(),
+                        o["preview"].str().orEmpty(), (o["started_at"] as? JsonPrimitive)?.doubleOrNull ?: 0.0)
+                } }) }
+            }.onFailure { Log.w("HermesLite", "session.list", it) }
+            runCatching {
+                val rows = (c.call("profiles.list", buildJsonObject { put("include_sessions", true) }) as JsonObject)["profiles"] as? JsonArray
+                _ui.update { ui -> ui.copy(bots = rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
+                    val name = o["name"].str() ?: return@let null
+                    val botChat = o["canonical_session"] as? JsonObject
+                    Bot(name, o["display_name"].str()?.takeIf { it.isNotBlank() } ?: name, o["description"].str().orEmpty(),
+                        botChat?.get("preview").str().orEmpty(), botChat?.get("resolved_id").str() ?: botChat?.get("id").str())
+                } }) }
+            }.onFailure { Log.w("HermesLite", "profiles.list", it) }
+        }
+    }
+
+    fun setTab(tab: Int) = _ui.update { it.copy(tab = tab) }
+
+    fun newChat() = open(DEFAULT_PROFILE, null, isBot = false, attach = null)
+
+    fun openSession(row: SessionRow) = open(DEFAULT_PROFILE, row.title.ifBlank { row.preview }, isBot = false) { resume(it, row.id, DEFAULT_PROFILE) }
+
+    fun openBot(bot: Bot) = open(bot.name, bot.label, isBot = true) { c ->
+        bot.chatId?.let { resume(c, it, bot.name) } ?: c.call("session.create", buildJsonObject {
+            // The title is how Hermes Desktop and Hermex find a profile's one Bot Chat.
+            put("profile", bot.name); put("title", "Bot Chat"); put("hidden", true)
+            put("follow_profile_config", true); put("source", "gui")
+        }) as JsonObject
+    }
+
+    private suspend fun resume(c: HermesClient, storedId: String, profile: String) = c.call("session.resume", buildJsonObject {
+        put("session_id", storedId); put("profile", profile); put("inline_images", false); put("source", "gui")
+    }) as JsonObject
+
+    private fun open(profile: String, name: String?, isBot: Boolean, attach: (suspend (HermesClient) -> JsonObject)?) {
+        val c = client ?: return
+        val mine = ++opened
+        this.profile = profile
+        sessionId = null
+        _ui.update { it.copy(open = true, chatName = name, isBot = isBot, busy = attach != null, chat = ChatState()) }
+        if (attach == null) return
+        viewModelScope.launch {
+            try {
+                val snapshot = attach(c)
+                if (mine != opened) return@launch
+                sessionId = snapshot["session_id"].str()
+                val inflight = snapshot["inflight"] as? JsonObject
+                val items = transcript(snapshot["messages"] as? JsonArray ?: JsonArray(emptyList())) + listOfNotNull(
+                    inflight?.get("user").str()?.takeIf { it.isNotBlank() }?.let(::UserMsg),
+                    inflight?.get("assistant").str()?.takeIf { it.isNotBlank() }?.let(::AssistantMsg))
+                // shortcut: an approval left open before this attach is not restored as a card;
+                // upgrade by reading the snapshot's open_requests.
+                _ui.update { it.copy(busy = false, chat = ChatState(items, running = snapshot["running"].str() == "true")) }
+            } catch (e: Exception) {
+                if (mine != opened) return@launch
+                _ui.update { it.copy(busy = false) }
+                fail(e)
+            }
+        }
+    }
+
+    fun closeChat() {
+        opened++
+        sessionId = null
+        _ui.update { it.copy(open = false, busy = false, chat = ChatState()) }
+        refresh()
+    }
+
     fun send(message: String) {
         val c = client ?: return
         chat { copy(items = items + UserMsg(message), running = true) }
         viewModelScope.launch {
             try {
-                val sid = sessionId ?: (c.call("session.create", buildJsonObject { put("profile", "default") }) as JsonObject)["session_id"].str()!!
+                val sid = sessionId ?: (c.call("session.create", buildJsonObject { put("profile", profile); put("source", "gui") }) as JsonObject)["session_id"].str()!!
                     .also { sessionId = it }
                 c.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", message) })
             } catch (e: Exception) {
-                chat { copy(items = items + Notice(e.message ?: text(R.string.err_unreachable)), running = false) }
+                fail(e)
             }
         }
     }
@@ -162,9 +264,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (client?.respond(ask.rpcId, result) == true) chat { if (this.ask == ask) copy(ask = null) else this }
     }
 
-    fun newChat() {
-        sessionId = null
-        _ui.update { it.copy(chat = ChatState()) }
+    /** Whether the chat on screen can be renamed: a started, ordinary session. */
+    val canRename get() = sessionId != null && !_ui.value.isBot
+
+    fun rename(title: String) {
+        val c = client ?: return
+        val sid = sessionId ?: return
+        viewModelScope.launch {
+            try {
+                c.call("session.title", buildJsonObject { put("session_id", sid); put("title", title) })
+                chat { copy(title = title) }
+            } catch (e: Exception) { fail(e) }
+        }
+    }
+
+    fun delete(row: SessionRow) {
+        val c = client ?: return
+        viewModelScope.launch {
+            runCatching { c.call("session.delete", buildJsonObject { put("session_id", row.id); put("profile", DEFAULT_PROFILE) }) }
+                .onFailure { Log.w("HermesLite", "session.delete", it) }
+            refresh()
+        }
     }
 
     fun signOut() {
@@ -172,8 +292,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         client?.close()
         client = null
         sessionId = null
+        opened++
         _ui.update { UiState(url = it.url, user = it.user) }
     }
 
     override fun onCleared() { client?.close() }
+
+    private companion object { const val DEFAULT_PROFILE = "default" }
 }

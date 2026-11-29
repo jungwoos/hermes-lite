@@ -64,4 +64,17 @@ class ChatStateTest {
         val failed = ChatState(running = true).feed("error" to """{"message":"boom"}""")
         assertEquals(listOf<Item>(Notice("boom")), failed.items); assertFalse(failed.running)
     }
+
+    @Test fun storedMessagesBecomeRows() {
+        val rows = transcript(kotlinx.serialization.json.Json.parseToJsonElement("""[
+            {"role":"system","text":"sys"},
+            {"role":"user","text":"hi"},
+            {"role":"user","text":"[System: note]"},
+            {"role":"assistant","text":"","reasoning":"hmm"},
+            {"role":"tool","tool_call_id":"c1","name":"terminal","context":"ls"},
+            {"role":"assistant","text":"done"},
+            {"role":"user","text":"secret","display_kind":"hidden"}
+        ]""") as kotlinx.serialization.json.JsonArray)
+        assertEquals(listOf(UserMsg("hi"), Thinking("hmm"), ToolCall("c1", "terminal", "ls", done = true), AssistantMsg("done")), rows)
+    }
 }

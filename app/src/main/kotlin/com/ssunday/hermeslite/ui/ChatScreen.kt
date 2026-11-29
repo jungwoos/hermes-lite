@@ -28,11 +28,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -95,19 +98,37 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
         })
     }
 
+    var renaming by remember { mutableStateOf(false) }
+    BackHandler(onBack = vm::closeChat)
+    if (renaming) {
+        var name by remember { mutableStateOf(chat.title ?: ui.chatName.orEmpty()) }
+        AlertDialog(
+            onDismissRequest = { renaming = false },
+            title = { Text(stringResource(R.string.rename)) },
+            text = { OutlinedTextField(name, { name = it }, singleLine = true) },
+            confirmButton = {
+                TextButton(onClick = { renaming = false; vm.rename(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
+            },
+            dismissButton = { TextButton(onClick = { renaming = false }) { Text(stringResource(R.string.cancel)) } })
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
-                    Text(chat.title ?: stringResource(R.string.new_chat), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleMedium)
+                    Text(chat.title ?: ui.chatName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.new_chat), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                },
+                navigationIcon = {
+                    IconButton(onClick = vm::closeChat) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 },
                 actions = {
-                    IconButton(onClick = vm::newChat) { Icon(Icons.Default.Add, stringResource(R.string.new_chat)) }
-                    var menu by remember { mutableStateOf(false) }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
-                    DropdownMenu(menu, { menu = false }) {
-                        DropdownMenuItem(text = { Text(stringResource(R.string.sign_out)) }, onClick = { menu = false; vm.signOut() })
+                    if (vm.canRename) {
+                        var menu by remember { mutableStateOf(false) }
+                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
+                        DropdownMenu(menu, { menu = false }) {
+                            DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { menu = false; renaming = true })
+                        }
                     }
                 })
         },
@@ -143,7 +164,8 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
         },
     ) { pad ->
         if (chat.items.isEmpty()) Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.empty_chat), style = MaterialTheme.typography.headlineSmall,
+            if (ui.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = Accent)
+            else Text(stringResource(R.string.empty_chat), style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // Reversed so the newest row stays pinned to the bottom while a reply streams in.

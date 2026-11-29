@@ -30,4 +30,17 @@
     <string name="choice_always">Always allow</string>
     <string name="choice_deny">Deny</string>
     <string name="skip">Skip</string>
+    <string name="bots">Bots</string>
+    <string name="sessions">Sessions</string>
+    <string name="search">Search</string>
+    <string name="no_sessions">No sessions yet.</string>
+    <string name="no_bots">No profiles on this server.</string>
+    <string name="untitled">Untitled</string>
+    <string name="refresh">Refresh</string>
+    <string name="delete_title">Delete this session?</string>
+    <string name="delete">Delete</string>
+    <string name="cancel">Cancel</string>
+    <string name="rename">Rename</string>
+    <string name="save">Save</string>
+    <string name="back">Back</string>
 </resources>

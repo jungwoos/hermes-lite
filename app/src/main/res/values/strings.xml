@@ -43,4 +43,12 @@
     <string name="rename">Rename</string>
     <string name="save">Save</string>
     <string name="back">Back</string>
+    <string name="attach">Attach</string>
+    <string name="remove">Remove</string>
+    <string name="err_too_large">%1$s is too large to attach (limit 8 MB).</string>
+    <string name="err_unreadable">Couldn\'t read %1$s.</string>
+    <string name="channel_turn">Working</string>
+    <string name="channel_done">Replies</string>
+    <string name="notif_done">Reply ready</string>
+    <string name="notif_ask">Hermes is waiting for your answer</string>
 </resources>

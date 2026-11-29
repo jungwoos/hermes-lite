@@ -1,6 +1,12 @@
 package com.ssunday.hermeslite.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -48,7 +54,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -77,6 +85,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -84,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.m3.Markdown
 import com.ssunday.hermeslite.AppViewModel
+import com.ssunday.hermeslite.Attachment
 import com.ssunday.hermeslite.R
 import com.ssunday.hermeslite.UiState
 import com.ssunday.hermeslite.chat.Approval
@@ -203,6 +213,8 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
                 Composer(
                     hint = stringResource(if (question != null) R.string.answer_hint else R.string.message_hint),
                     running = chat.running && question == null, enabled = !ui.lost,
+                    draft = ui.draft, draftId = ui.draftId, attachments = if (question == null) ui.pending else emptyList(),
+                    onAttach = if (question == null) vm::attach else null, onDetach = vm::detach,
                     onSend = { if (question != null) pick(it) else vm.send(it) }, onStop = vm::stop)
             }
         },
@@ -237,8 +249,12 @@ private fun Working(modifier: Modifier) {
 private fun ItemRow(item: Item, modifier: Modifier) {
     val p = LocalPalette.current
     when (item) {
-        is UserMsg -> Box(modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-            Text(item.text, Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(Radius.lg))
+        is UserMsg -> Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.s6)) {
+            item.attachments.forEach { name ->
+                Text(name, Modifier.widthIn(max = 240.dp).clip(RoundedCornerShape(Radius.sm)).background(p.surfaceMuted)
+                    .padding(horizontal = Space.s12, vertical = Space.s6), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.label, color = p.textSecondary)
+            }
+            if (item.text.isNotBlank()) Text(item.text, Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(Radius.lg))
                 .background(p.surfaceMuted).padding(horizontal = Space.s16, vertical = Space.s12), style = Type.body)
         }
         is AssistantMsg -> Markdown(item.text, modifier = modifier.fillMaxWidth())
@@ -287,36 +303,68 @@ private fun AskCard(title: String, body: String, code: String, actions: @Composa
 }
 
 @Composable
-private fun Composer(hint: String, running: Boolean, enabled: Boolean, onSend: (String) -> Unit, onStop: () -> Unit) {
+private fun Composer(
+    hint: String, running: Boolean, enabled: Boolean, draft: String, draftId: Int, attachments: List<Attachment>,
+    onAttach: ((List<Uri>) -> Unit)?, onDetach: (Attachment) -> Unit, onSend: (String) -> Unit, onStop: () -> Unit,
+) {
     val p = LocalPalette.current
     val haptic = LocalHapticFeedback.current
-    var text by rememberSaveable { mutableStateOf("") }
-    Row(verticalAlignment = Alignment.Bottom) {
-        Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(p.surfaceMuted)
-            .padding(horizontal = Space.s20, vertical = Space.s12), contentAlignment = Alignment.CenterStart) {
-            if (text.isEmpty()) Text(hint, style = Type.body, color = p.textSecondary)
-            BasicTextField(text, { text = it }, Modifier.fillMaxWidth(), enabled = enabled, maxLines = 6,
-                textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
+    val context = LocalContext.current
+    // Text shared in from another app arrives as a draft; each new one replaces what is typed.
+    var text by rememberSaveable(draftId) { mutableStateOf(draft) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { onAttach?.invoke(it) }
+    val notify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    Column {
+        AnimatedVisibility(attachments.isNotEmpty(), enter = expandVertically(tween(Motion.standard)) + fadeIn(), exit = shrinkVertically(tween(Motion.quick)) + fadeOut()) {
+            Row(Modifier.padding(bottom = Space.s8).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
+                attachments.forEach { a ->
+                    Row(Modifier.clip(RoundedCornerShape(Radius.sm)).background(p.surfaceMuted).padding(start = Space.s12), verticalAlignment = Alignment.CenterVertically) {
+                        Text(a.name, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.label)
+                        IconButton(onClick = { onDetach(a) }, Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Close, stringResource(R.string.remove), Modifier.size(16.dp), tint = p.textSecondary)
+                        }
+                    }
+                }
+            }
         }
-        Spacer(Modifier.width(Space.s8))
-        val stop = running && text.isBlank()
-        val active = enabled && (stop || text.isNotBlank())
-        val fill by animateColorAsState(if (active) p.actionPrimary else p.surfaceMuted, tween(Motion.quick), label = "send fill")
-        Box(
-            Modifier.size(48.dp).clip(CircleShape).background(fill)
-                .clickable(enabled = active, onClickLabel = stringResource(if (stop) R.string.stop else R.string.send)) {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    if (stop) onStop() else { onSend(text.trim()); text = "" }
-                },
-            contentAlignment = Alignment.Center,
-        ) {
-            // Send and stop swap by scaling through each other, not by a hard cut.
-            AnimatedContent(stop, label = "send or stop", transitionSpec = {
-                (scaleIn(tween(Motion.quick), initialScale = 0.6f) + fadeIn(tween(Motion.quick))) togetherWith
-                    (scaleOut(tween(Motion.quick), targetScale = 0.6f) + fadeOut(tween(Motion.quick)))
-            }) { isStop ->
-                if (isStop) Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(p.textOnAction))
-                else Icon(Icons.Default.KeyboardArrowUp, null, tint = if (active) p.textOnAction else p.textSecondary)
+        Row(verticalAlignment = Alignment.Bottom) {
+            if (onAttach != null) {
+                Box(Modifier.size(48.dp).clip(CircleShape).clickable(enabled = enabled, onClickLabel = stringResource(R.string.attach)) { picker.launch(arrayOf("*/*")) },
+                    contentAlignment = Alignment.Center) { Icon(Icons.Default.Add, null, tint = p.textSecondary) }
+                Spacer(Modifier.width(Space.s4))
+            }
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(p.surfaceMuted)
+                .padding(horizontal = Space.s20, vertical = Space.s12), contentAlignment = Alignment.CenterStart) {
+                if (text.isEmpty()) Text(hint, style = Type.body, color = p.textSecondary)
+                BasicTextField(text, { text = it }, Modifier.fillMaxWidth(), enabled = enabled, maxLines = 6,
+                    textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
+            }
+            Spacer(Modifier.width(Space.s8))
+            val ready = text.isNotBlank() || attachments.isNotEmpty()
+            val stop = running && !ready
+            val active = enabled && (stop || ready)
+            val fill by animateColorAsState(if (active) p.actionPrimary else p.surfaceMuted, tween(Motion.quick), label = "send fill")
+            Box(
+                Modifier.size(48.dp).clip(CircleShape).background(fill)
+                    .clickable(enabled = active, onClickLabel = stringResource(if (stop) R.string.stop else R.string.send)) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (stop) onStop() else {
+                            // Ask once the user has a reason to care: a reply they may not wait around for.
+                            if (Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
+                                notify.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            onSend(text.trim()); text = ""
+                        }
+                    },
+                contentAlignment = Alignment.Center,
+            ) {
+                // Send and stop swap by scaling through each other, not by a hard cut.
+                AnimatedContent(stop, label = "send or stop", transitionSpec = {
+                    (scaleIn(tween(Motion.quick), initialScale = 0.6f) + fadeIn(tween(Motion.quick))) togetherWith
+                        (scaleOut(tween(Motion.quick), targetScale = 0.6f) + fadeOut(tween(Motion.quick)))
+                }) { isStop ->
+                    if (isStop) Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(p.textOnAction))
+                    else Icon(Icons.Default.KeyboardArrowUp, null, tint = if (active) p.textOnAction else p.textSecondary)
+                }
             }
         }
     }

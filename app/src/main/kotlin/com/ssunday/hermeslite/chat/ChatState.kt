@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
 sealed interface Item
-data class UserMsg(val text: String) : Item
+data class UserMsg(val text: String, val attachments: List<String> = emptyList()) : Item
 data class AssistantMsg(val text: String) : Item
 data class Thinking(val text: String) : Item
 data class ToolCall(val id: String, val name: String, val detail: String, val done: Boolean = false) : Item

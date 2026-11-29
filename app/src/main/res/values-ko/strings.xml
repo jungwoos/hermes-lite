@@ -41,4 +41,12 @@
     <string name="rename">이름 변경</string>
     <string name="save">저장</string>
     <string name="back">뒤로</string>
+    <string name="attach">첨부</string>
+    <string name="remove">제거</string>
+    <string name="err_too_large">%1$s 파일이 너무 큽니다(한도 8MB).</string>
+    <string name="err_unreadable">%1$s 파일을 읽을 수 없습니다.</string>
+    <string name="channel_turn">작업 중</string>
+    <string name="channel_done">응답</string>
+    <string name="notif_done">응답이 도착했습니다</string>
+    <string name="notif_ask">Hermes가 답변을 기다리고 있습니다</string>
 </resources>

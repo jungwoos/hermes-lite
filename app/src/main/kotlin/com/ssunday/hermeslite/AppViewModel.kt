@@ -1,6 +1,12 @@
 package com.ssunday.hermeslite
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
@@ -18,16 +24,19 @@ import com.ssunday.hermeslite.net.Frame
 import com.ssunday.hermeslite.net.HermesClient
 import com.ssunday.hermeslite.net.HermesException
 import com.ssunday.hermeslite.net.str
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -53,7 +62,14 @@ data class UiState(
     val tab: Int = 1,
     val sessions: List<SessionRow> = emptyList(),
     val bots: List<Bot> = emptyList(),
+    /** Files picked or shared in, waiting to go out with the next message. */
+    val pending: List<Attachment> = emptyList(),
+    /** Text shared in from another app; [draftId] changes each time so the composer takes it once. */
+    val draft: String = "",
+    val draftId: Int = 0,
 )
+
+data class Attachment(val uri: Uri, val name: String, val mime: String)
 
 data class SessionRow(val id: String, val title: String, val preview: String, val startedAt: Double)
 
@@ -95,7 +111,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Bumped on every open/close so a slow attach can't land on a chat the user already left. */
     private var opened = 0
 
-    init { reconnect() }
+    /** Something was shared in before sign-in finished; a chat opens for it once connected. */
+    private var sharedWhileAway = false
+
+    /** Whether the activity is on screen; a turn that ends unseen is announced with a notification. */
+    var visible = false
+
+    init {
+        reconnect()
+        viewModelScope.launch {
+            var wasRunning = false
+            var wasAsking = false
+            _ui.collect { s ->
+                val running = s.chat.running
+                if (running != wasRunning) {
+                    wasRunning = running
+                    Notifier.turn(app, running)
+                    if (!running && !visible && !s.lost) Notifier.done(app, s.chat.title ?: s.chatName ?: text(R.string.app_name),
+                        (s.chat.items.lastOrNull() as? AssistantMsg)?.text?.take(240) ?: text(R.string.notif_done))
+                }
+                val asking = s.chat.ask != null
+                if (asking && !wasAsking && !visible) Notifier.done(app, s.chat.title ?: s.chatName ?: text(R.string.app_name), text(R.string.notif_ask))
+                wasAsking = asking
+            }
+        }
+    }
 
     private fun text(id: Int) = getApplication<Application>().getString(id)
     private fun chat(change: ChatState.() -> ChatState) = _ui.update { it.copy(chat = it.chat.change()) }
@@ -140,6 +180,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             sessionId = null
             _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, chat = it.chat.copy(running = false, ask = null)) }
             refresh()
+            if (sharedWhileAway) { sharedWhileAway = false; if (!_ui.value.open) newChat() }
             try {
                 for (frame in next.frames) onFrame(next, frame)
             } catch (e: Exception) {
@@ -239,19 +280,87 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun closeChat() {
         opened++
         sessionId = null
-        // The rows stay while the screen slides away; open() clears them.
-        _ui.update { it.copy(open = false, busy = false) }
+        // The rows stay while the screen slides away; open() clears them. The turn itself goes on at the host.
+        _ui.update { it.copy(open = false, busy = false, chat = it.chat.copy(running = false, ask = null)) }
         refresh()
+    }
+
+    /** Queues picked or shared files for the next message, with the names and types the provider reports. */
+    fun attach(uris: List<Uri>) {
+        val resolver = getApplication<Application>().contentResolver
+        val added = uris.map { uri ->
+            val name = runCatching {
+                resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null }
+            }.getOrNull() ?: uri.lastPathSegment ?: "file"
+            Attachment(uri, name, resolver.getType(uri) ?: "application/octet-stream")
+        }
+        _ui.update { it.copy(pending = (it.pending + added).distinctBy { a -> a.uri }.take(10)) }
+    }
+
+    fun detach(attachment: Attachment) = _ui.update { it.copy(pending = it.pending - attachment) }
+
+    /** Something shared from another app: it lands in a chat's composer, never sent on its own. */
+    fun share(text: String?, uris: List<Uri>) {
+        attach(uris)
+        if (!text.isNullOrBlank()) _ui.update { it.copy(draft = text, draftId = it.draftId + 1) }
+        if (_ui.value.connected && !_ui.value.open) newChat() else if (!_ui.value.connected) sharedWhileAway = true
+    }
+
+    /** A photo as base64 JPEG, upright and at most 1568 px on its long side: what a model reads, in one small frame. */
+    private fun imageBase64(a: Attachment): String {
+        val resolver = getApplication<Application>().contentResolver
+        fun <T> read(block: (java.io.InputStream) -> T): T =
+            (resolver.openInputStream(a.uri) ?: throw IOException(getApplication<Application>().getString(R.string.err_unreadable, a.name))).use(block)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        read { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2 * MAX_IMAGE_SIDE) sample *= 2
+        var bitmap = read { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+            ?: throw IOException(getApplication<Application>().getString(R.string.err_unreadable, a.name))
+        val turn = when (read { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }) {
+            ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+            ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> 0f
+        }
+        val scale = minOf(1f, MAX_IMAGE_SIDE.toFloat() / maxOf(bitmap.width, bitmap.height))
+        if (turn != 0f || scale < 1f) bitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height,
+            Matrix().apply { postScale(scale, scale); postRotate(turn) }, true)
+        val out = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)
+        return Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+    }
+
+    private fun fileDataUrl(a: Attachment): String {
+        val app = getApplication<Application>()
+        val bytes = (app.contentResolver.openInputStream(a.uri) ?: throw IOException(app.getString(R.string.err_unreadable, a.name))).use {
+            // shortcut: a file rides in one socket frame, so it is capped; upgrade to the multipart
+            // /api/chat/file-upload route when people need bigger files.
+            val head = it.readNBytes(MAX_FILE_BYTES + 1)
+            if (head.size > MAX_FILE_BYTES) throw IOException(app.getString(R.string.err_too_large, a.name))
+            head
+        }
+        return "data:${a.mime};base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
     fun send(message: String) {
         val c = client ?: return
-        chat { copy(items = items + UserMsg(message), running = true) }
+        val files = _ui.value.pending
+        _ui.update { it.copy(pending = emptyList(), chat = it.chat.copy(items = it.chat.items + UserMsg(message, files.map { f -> f.name }), running = true)) }
         viewModelScope.launch {
             try {
                 val sid = sessionId ?: (c.call("session.create", buildJsonObject { put("profile", profile); put("source", "gui") }) as JsonObject)["session_id"].str()!!
                     .also { sessionId = it }
-                c.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", message) })
+                // Images queue on the session for the next turn; other files come back as an @file: ref for the prompt.
+                val refs = files.mapNotNull { f ->
+                    if (f.mime.startsWith("image/")) {
+                        val data = withContext(Dispatchers.IO) { imageBase64(f) }
+                        c.call("image.attach_bytes", buildJsonObject { put("session_id", sid); put("content_base64", data); put("filename", f.name) })
+                        null
+                    } else {
+                        val data = withContext(Dispatchers.IO) { fileDataUrl(f) }
+                        (c.call("file.attach", buildJsonObject { put("session_id", sid); put("name", f.name); put("data_url", data) }) as JsonObject)["ref_text"].str()
+                    }
+                }
+                c.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", (refs + message).filter { it.isNotBlank() }.joinToString("\n")) })
             } catch (e: Exception) {
                 fail(e)
             }
@@ -303,5 +412,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     override fun onCleared() { client?.close() }
 
-    private companion object { const val DEFAULT_PROFILE = "default" }
+    private companion object {
+        const val DEFAULT_PROFILE = "default"
+        const val MAX_IMAGE_SIDE = 1568
+        const val MAX_FILE_BYTES = 8 * 1024 * 1024
+    }
 }

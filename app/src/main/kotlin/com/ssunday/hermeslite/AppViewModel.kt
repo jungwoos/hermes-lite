@@ -67,6 +67,8 @@ data class UiState(
     val isBot: Boolean = false,
     /** The chat on screen is attached to a live session on the host (so it can be renamed, for one). */
     val attached: Boolean = false,
+    /** Which list row the open chat came from ("profile/storedId"), so a two-pane layout can mark it. */
+    val openKey: String? = null,
     val settings: Boolean = false,
     /** Older rows of the open chat exist on the host and load when the list is scrolled to its top. */
     /** The home lists are being reloaded (pull to refresh shows it). */
@@ -346,7 +348,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val o = request as? JsonObject ?: continue
             chat = chat.reduce(Frame.ServerRequest(o["id"].str() ?: continue, o["method"].str() ?: continue, o["params"] as? JsonObject ?: JsonObject(emptyMap())))
         }
-        _ui.update { it.copy(busy = false, attached = true, hasEarlier = history?.second == true, loadingEarlier = false, chat = chat.copy(title = it.chat.title)) }
+        _ui.update { it.copy(busy = false, attached = true, openKey = seenKey ?: it.openKey, hasEarlier = history?.second == true, loadingEarlier = false, chat = chat.copy(title = it.chat.title)) }
     }
 
     private fun open(profile: String, name: String?, isBot: Boolean, key: String? = null,
@@ -361,7 +363,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         historyOffset = 0
         historyIds.clear()
         val cached = key?.let { seen[it] }
-        _ui.update { it.copy(open = true, chatName = name, isBot = isBot, attached = false, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
+        // Picking a chat leaves settings, which may be showing in the same pane.
+        _ui.update { it.copy(open = true, settings = false, openKey = key, chatName = name, isBot = isBot, attached = false, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
             chat = cached?.copy(running = false, ask = null) ?: ChatState()) }
         if (attach == null) return
         viewModelScope.launch {
@@ -384,7 +387,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sessionId = null
         storedId = null
         // The rows stay while the screen slides away; open() clears them. The turn itself goes on at the host.
-        _ui.update { it.copy(open = false, busy = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
+        _ui.update { it.copy(open = false, openKey = null, busy = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
         refresh()
     }
 

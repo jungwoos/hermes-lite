@@ -6,6 +6,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -71,7 +74,9 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
             actions = { if (!about) IconButton(onClick = { about = true }) { Icon(painterResource(R.drawable.ic_info), stringResource(R.string.about)) } })
     }) { pad ->
         Crossfade(about, Modifier.fillMaxSize().padding(pad), animationSpec = tween(Motion.standard), label = "settings page") { showAbout ->
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            // On a wide screen the rows stay in a centred column instead of stretching edge to edge.
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
                 if (showAbout) {
                     Row2(stringResource(R.string.version), version)
                     Row2(stringResource(R.string.app_name), stringResource(R.string.unofficial))
@@ -90,6 +95,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
                     }
                 }
                 Spacer(Modifier.height(Space.s24))
+            }
             }
         }
     }

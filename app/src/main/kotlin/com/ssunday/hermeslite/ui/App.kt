@@ -1,12 +1,22 @@
 package com.ssunday.hermeslite.ui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,14 +54,23 @@ import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.R
 import com.ssunday.hermeslite.UiState
 
-private enum class Screen { Restoring, Connect, Home, Chat, Settings }
+private enum class Screen { Restoring, Connect, Home, Chat, Panes, Settings }
 
 @Composable
 fun App(vm: AppViewModel = viewModel()) {
     val ui by vm.ui.collectAsState()
     HermesTheme {
         Surface(Modifier.fillMaxSize(), color = LocalPalette.current.surfaceBase) {
+          BoxWithConstraints {
+            // From 600 dp up (an unfolded phone, a tablet) the list and the chat sit side by side.
+            val wide = maxWidth >= 600.dp
+            // The list pane folds to a rail from its menu button; the choice outlives a fold or a rotation.
+            var railed by rememberSaveable { mutableStateOf(false) }
+            val listWidth by animateDpAsState(if (railed) 72.dp else if (maxWidth >= 800.dp) 300.dp else 264.dp,
+                spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow), label = "list pane")
             val screen = when {
+                // Side by side, settings open in the right pane like a chat; folded, they take the screen.
+                ui.connected && wide -> Screen.Panes
                 ui.connected && ui.settings -> Screen.Settings
                 ui.connected && ui.open -> Screen.Chat
                 ui.connected -> Screen.Home
@@ -73,9 +92,27 @@ fun App(vm: AppViewModel = viewModel()) {
                     Screen.Connect -> ConnectScreen(ui, vm::connect)
                     Screen.Home -> HomeScreen(ui, vm)
                     Screen.Chat -> ChatScreen(ui, vm)
+                    Screen.Panes -> Row(Modifier.fillMaxSize()) {
+                        HomeScreen(ui, vm, Modifier.width(listWidth), collapsed = railed, onToggle = { railed = !railed })
+                        Box(Modifier.fillMaxHeight().width(1.dp).background(LocalPalette.current.borderSubtle))
+                        // Only the right pane changes: a chat, settings over it, or the invitation to pick one.
+                        Crossfade(if (ui.settings) 2 else if (ui.open) 1 else 0, Modifier.weight(1f).fillMaxHeight(),
+                            animationSpec = tween(Motion.standard), label = "right pane") { showing ->
+                            when (showing) {
+                                2 -> SettingsScreen(ui, vm)
+                                1 -> ChatScreen(ui, vm, paneOfTwo = true)
+                                else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Wordmark(Type.headline)
+                                    Spacer(Modifier.height(Space.s8))
+                                    Text(stringResource(R.string.pick_chat), style = Type.body, color = LocalPalette.current.textSecondary)
+                                }
+                            }
+                        }
+                    }
                     Screen.Settings -> SettingsScreen(ui, vm)
                 }
             }
+          }
         }
     }
 }
@@ -86,8 +123,9 @@ private fun ConnectScreen(ui: UiState, onConnect: (String, String, String) -> Un
     var address by rememberSaveable { mutableStateOf(ui.url) }
     var user by rememberSaveable { mutableStateOf(ui.user) }
     var pass by rememberSaveable { mutableStateOf("") }
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(
-        Modifier.fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.s24),
+        Modifier.widthIn(max = 420.dp).fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.s24),
         verticalArrangement = Arrangement.Center,
     ) {
         Wordmark()
@@ -122,5 +160,6 @@ private fun ConnectScreen(ui: UiState, onConnect: (String, String, String) -> Un
         }
         Spacer(Modifier.height(Space.s24))
         Text(stringResource(R.string.unofficial), style = Type.caption, color = p.textSecondary)
+    }
     }
 }

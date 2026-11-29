@@ -84,6 +84,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -113,9 +119,16 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
+/** The widest a line of conversation gets; beyond it the column stays centred. */
+private val READING = 680.dp
+
+/**
+ * One conversation. [paneOfTwo] is true when the list sits beside it on a wide screen: then there is nothing
+ * to go back to, so the title loses its chevron.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ChatScreen(ui: UiState, vm: AppViewModel) {
+fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
     val p = LocalPalette.current
     val haptic = LocalHapticFeedback.current
     val chat = ui.chat
@@ -160,8 +173,10 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
     Scaffold(
         bottomBar = {
             // The composer floats: the transcript runs on beneath it and fades out behind this gradient.
-            Column(Modifier.background(Brush.verticalGradient(0f to p.surfaceBase.copy(alpha = 0f), 0.3f to p.surfaceBase))
-                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(horizontal = Space.s12).padding(top = Space.s20, bottom = Space.s8)) {
+            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to p.surfaceBase.copy(alpha = 0f), 0.3f to p.surfaceBase)),
+                contentAlignment = Alignment.TopCenter) {
+            Column(Modifier.widthIn(max = READING).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
+                .padding(horizontal = Space.s12).padding(top = Space.s20, bottom = Space.s8)) {
                 if (ui.lost) Row(Modifier.fillMaxWidth().padding(horizontal = Space.s4), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.lost), Modifier.weight(1f), color = p.statusUrgent, style = Type.label)
                     TextButton(onClick = vm::reconnect, enabled = !ui.busy) { Text(stringResource(R.string.reconnect)) }
@@ -201,6 +216,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
                     onAttach = if (question == null) vm::attach else null, onDetach = vm::detach,
                     onSend = { if (question != null) pick(it) else vm.send(it) }, onStop = vm::stop)
             }
+            }
         },
     ) { pad ->
         if (chat.items.isEmpty()) Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
@@ -214,8 +230,9 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
             snapshotFlow { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 3 } }
                 .collect { atTop -> if (atTop) vm.loadEarlier() }
         }
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
-            Modifier.fillMaxSize(), state = list, reverseLayout = true,
+            Modifier.widthIn(max = READING).fillMaxSize(), state = list, reverseLayout = true,
             contentPadding = PaddingValues(start = Space.s16, end = Space.s16, top = pad.calculateTopPadding() + 64.dp, bottom = pad.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(Space.s16),
         ) {
@@ -227,6 +244,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
                 }
             }
         }
+        }
         // No bar across the top: back, the title and the actions float as separate buttons over the transcript,
         // which fades out behind them.
         Box(Modifier.fillMaxWidth().height(pad.calculateTopPadding() + 72.dp)
@@ -235,10 +253,12 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
             // Back and the title are one button: the chevron says where a tap on the name leads.
             Box(Modifier.weight(1f)) {
-                Row(Modifier.height(40.dp).floating().clickable(onClickLabel = stringResource(R.string.back), onClick = vm::closeChat)
-                    .padding(start = Space.s6, end = Space.s16), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(painterResource(R.drawable.ic_caret_left), null, tint = p.textPrimary)
-                    Spacer(Modifier.width(Space.s2))
+                Row(Modifier.height(40.dp).floating().clickable(enabled = !paneOfTwo, onClickLabel = stringResource(R.string.back), onClick = vm::closeChat)
+                    .padding(start = if (paneOfTwo) Space.s16 else Space.s6, end = Space.s16), verticalAlignment = Alignment.CenterVertically) {
+                    if (!paneOfTwo) {
+                        Icon(painterResource(R.drawable.ic_caret_left), null, tint = p.textPrimary)
+                        Spacer(Modifier.width(Space.s2))
+                    }
                     Text(chat.title ?: ui.chatName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.new_chat), maxLines = 1,
                         overflow = TextOverflow.Ellipsis, style = Type.labelStrong)
                 }
@@ -369,7 +389,12 @@ private fun Composer(
             Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(p.surfaceMuted)
                 .padding(horizontal = Space.s20, vertical = Space.s12), contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) Text(hint, style = Type.body, color = p.textSecondary)
-                BasicTextField(text, { text = it }, Modifier.fillMaxWidth(), enabled = enabled, maxLines = 6,
+                BasicTextField(text, { text = it }, Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                    // With a hardware keyboard, Enter sends and Shift+Enter breaks the line. The on-screen keyboard never reports this key.
+                    if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed && enabled && (text.isNotBlank() || attachments.isNotEmpty())) {
+                        onSend(text.trim()); text = ""; true
+                    } else false
+                }, enabled = enabled, maxLines = 6,
                     textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
             }
             Spacer(Modifier.width(Space.s8))

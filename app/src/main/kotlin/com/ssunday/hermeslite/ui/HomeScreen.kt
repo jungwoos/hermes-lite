@@ -1,21 +1,23 @@
 package com.ssunday.hermeslite.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -69,6 +71,12 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.unit.dp
 import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.R
@@ -102,11 +110,19 @@ private fun ago(epochSeconds: Double): String {
 }
 
 private val BAR = 64.dp
-private val TOOLBAR = 56.dp
+private val NAV = 56.dp
 
+/**
+ * The list of bots and sessions. It fills the phone's screen when folded and is the narrow left pane when
+ * unfolded; [modifier] sets which. One floating bar at the bottom says where you are (Bots, Sessions) and
+ * what you can do (Search, New chat).
+ *
+ * As a pane it can be [collapsed] to a rail with [onToggle] (the menu button): the list steps out, and the nav
+ * bar turns from a row into a column, each button travelling to its new place.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(ui: UiState, vm: AppViewModel) {
+fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, collapsed: Boolean = false, onToggle: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val haptic = LocalHapticFeedback.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -117,13 +133,16 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val top = status + BAR
-    val bottom = nav + Space.s12 + TOOLBAR + Space.s16
+    val bottom = nav + Space.s12 + NAV + Space.s16
 
-    Box(Modifier.fillMaxSize().background(p.surfaceBase)) {
+    BoxWithConstraints(modifier.fillMaxSize().background(p.surfaceBase)) {
+        // A pane this narrow has no room to name the selected tab; the filled circle says it alone.
+        val labelled = maxWidth >= 280.dp
         // Pulling the list down reloads both tabs; the indicator follows the finger, then spins until the host answers.
         val pull = rememberPullToRefreshState()
-        PullToRefreshBox(ui.refreshing, onRefresh = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.refresh() },
-            Modifier.fillMaxSize(), state = pull,
+        val listAlpha by animateFloatAsState(if (collapsed) 0f else 1f, tween(Motion.quick), label = "list alpha")
+        if (listAlpha > 0f) PullToRefreshBox(ui.refreshing, onRefresh = { haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.refresh() },
+            Modifier.fillMaxSize().alpha(listAlpha), state = pull,
             indicator = {
                 PullToRefreshDefaults.Indicator(pull, ui.refreshing, Modifier.align(Alignment.TopCenter).padding(top = top),
                     containerColor = p.surfaceMuted, color = p.actionPrimary)
@@ -134,18 +153,21 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                         val rows = ui.sessions.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) }
                         if (rows.isEmpty()) item(key = "empty") { Empty(stringResource(R.string.no_sessions)) }
                         items(rows, key = { it.profile + "/" + it.id }) { row ->
-                            Column(Modifier.animateItem().fillMaxWidth()
+                            // The row the open chat came from is marked, which matters once list and chat sit side by side.
+                            val on = ui.openKey == row.profile + "/" + row.id
+                            Column(Modifier.animateItem().fillMaxWidth().padding(horizontal = Space.s8).clip(RoundedCornerShape(Radius.md))
+                                .background(if (on) p.surfaceMuted else Color.Transparent)
                                 .combinedClickable(onClick = { vm.openSession(row) }, onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress); deleting = row
-                                }).padding(horizontal = Space.screenInset, vertical = Space.s12)) {
+                                }).padding(horizontal = Space.s12, vertical = Space.s12)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Text(row.title.ifBlank { row.preview.ifBlank { stringResource(R.string.untitled) } }, Modifier.weight(1f),
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.bodyStrong)
                                     Spacer(Modifier.width(Space.s12))
                                     // Whose session it is, when it isn't the default profile's.
                                     if (row.profile != "default") {
-                                        Text(row.profile, Modifier.clip(CircleShape).background(p.surfaceMuted).padding(horizontal = Space.s8, vertical = Space.s2),
-                                            style = Type.caption, color = p.textSecondary)
+                                        Text(row.profile, Modifier.clip(CircleShape).background(if (on) p.surfaceBase else p.surfaceMuted)
+                                            .padding(horizontal = Space.s8, vertical = Space.s2), style = Type.caption, color = p.textSecondary)
                                         Spacer(Modifier.width(Space.s8))
                                     }
                                     Text(ago(row.startedAt), style = Type.caption, color = p.textSecondary)
@@ -158,8 +180,10 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                         val bots = ui.bots.filter { query.isBlank() || it.label.contains(query, true) || it.description.contains(query, true) }
                         if (bots.isEmpty()) item(key = "empty") { Empty(stringResource(R.string.no_bots)) }
                         items(bots, key = { it.name }) { bot ->
-                            Row(Modifier.animateItem().fillMaxWidth().clickable { vm.openBot(bot) }
-                                .padding(horizontal = Space.screenInset, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
+                            val on = bot.chatId != null && ui.openKey == bot.name + "/" + bot.chatId
+                            Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = Space.s8).clip(RoundedCornerShape(Radius.md))
+                                .background(if (on) p.surfaceMuted else Color.Transparent).clickable { vm.openBot(bot) }
+                                .padding(horizontal = Space.s12, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
                                 // One calm hue per bot, stable for its name.
                                 val hue = p.accents[bot.name.hashCode().absoluteValue % p.accents.size]
                                 Box(Modifier.size(44.dp).clip(CircleShape).background(hue.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
@@ -180,74 +204,68 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
             }
         }
 
-        // Rows fade out as they pass behind the toolbar.
+        // Rows fade out as they pass behind the nav bar.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + Space.s8)
             .background(Brush.verticalGradient(listOf(p.surfaceBase.copy(alpha = 0f), p.surfaceBase))))
 
-        // The app bar stays put, flush with the top: name on the left, the Bots | Sessions switch in the middle, settings on the right.
-        run {
-            Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(p.surfaceBase).padding(top = status).height(BAR)) {
-                Text("Hermes", Modifier.align(Alignment.CenterStart).padding(start = Space.screenInset)
-                    .highlighter(p.markHighlight).padding(horizontal = Space.s2), style = Type.headline)
-                val cell = 64.dp
-                // The switch looks 36 dp tall and takes touches over the bar's full height.
-                Box(Modifier.align(Alignment.Center).height(BAR), contentAlignment = Alignment.CenterStart) {
-                    Box(Modifier.width(cell * 2 + 6.dp).height(36.dp).clip(CircleShape).background(p.surfaceMuted))
-                    // The thumb slides between the two labels instead of jumping.
-                    val x by animateDpAsState(3.dp + cell * ui.tab, spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow), label = "thumb")
-                    Box(Modifier.offset(x = x).width(cell).height(30.dp).clip(CircleShape).background(p.actionPrimary))
-                    Row(Modifier.padding(horizontal = 3.dp)) {
-                        listOf(R.string.bots, R.string.sessions).forEachIndexed { i, label ->
-                            val color by animateColorAsState(if (ui.tab == i) p.textOnAction else p.textSecondary, tween(Motion.standard), label = "tab")
-                            Box(Modifier.width(cell).height(BAR).clickable(remember { MutableInteractionSource() }, indication = null) { vm.setTab(i) },
-                                contentAlignment = Alignment.Center) { Text(stringResource(label), color = color, style = Type.caption, maxLines = 1) }
-                        }
-                    }
-                }
-                IconButton(onClick = vm::openSettings, Modifier.align(Alignment.CenterEnd).padding(end = Space.s8)) {
-                    Icon(painterResource(R.drawable.ic_gear), stringResource(R.string.settings), tint = p.textPrimary)
-                }
+        // The app bar stays put, flush with the top: the name and settings, and as a pane the menu button that folds it.
+        if (collapsed) Column(Modifier.align(Alignment.TopCenter).padding(top = status + Space.s8), horizontalAlignment = Alignment.CenterHorizontally) {
+            IconButton(onClick = { onToggle?.invoke() }) { Icon(painterResource(R.drawable.ic_sidebar), stringResource(R.string.expand), tint = p.textPrimary) }
+            // Lit while settings are showing beside the list; a second tap closes them.
+            IconButton(onClick = { if (ui.settings) vm.closeSettings() else vm.openSettings() },
+                Modifier.clip(CircleShape).background(if (ui.settings) p.surfaceMuted else Color.Transparent)) {
+                Icon(painterResource(R.drawable.ic_gear), stringResource(R.string.settings), tint = p.textPrimary)
+            }
+        } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(p.surfaceBase).padding(top = status).height(BAR)
+            .padding(start = if (onToggle != null) Space.s8 else Space.screenInset, end = Space.s8), verticalAlignment = Alignment.CenterVertically) {
+            if (onToggle != null) {
+                IconButton(onClick = onToggle) { Icon(painterResource(R.drawable.ic_sidebar), stringResource(R.string.collapse), tint = p.textPrimary) }
+                Spacer(Modifier.width(Space.s4))
+            }
+            Text("Hermes", Modifier.highlighter(p.markHighlight).padding(horizontal = Space.s2), style = Type.headline, maxLines = 1, softWrap = false)
+            Spacer(Modifier.weight(1f))
+            // Lit while settings are showing beside the list; a second tap closes them.
+            IconButton(onClick = { if (ui.settings) vm.closeSettings() else vm.openSettings() },
+                Modifier.clip(CircleShape).background(if (ui.settings) p.surfaceMuted else Color.Transparent)) {
+                Icon(painterResource(R.drawable.ic_gear), stringResource(R.string.settings), tint = p.textPrimary)
             }
         }
 
         Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
-            .padding(start = Space.s16, end = Space.s16, bottom = Space.s12), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (ui.lost) Row(Modifier.padding(bottom = Space.s8).floating().padding(start = Space.s16, end = Space.s4), verticalAlignment = Alignment.CenterVertically) {
+            .padding(start = if (collapsed) Space.s4 else Space.s12, end = if (collapsed) Space.s4 else Space.s12, bottom = Space.s12),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            if (ui.lost && !collapsed) Row(Modifier.padding(bottom = Space.s8).floating().padding(start = Space.s16, end = Space.s4), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.lost), color = p.statusUrgent, style = Type.label)
                 TextButton(onClick = vm::reconnect, enabled = !ui.busy) { Text(stringResource(R.string.reconnect)) }
             }
-            // The floating toolbar: search and new chat within thumb's reach. Search opens in place.
+            // The floating nav bar. Search opens in place and takes the whole bar while it is open.
             val focus = remember { FocusRequester() }
             LaunchedEffect(searching) { if (searching) focus.requestFocus() }
-            Row(Modifier.floating().animateContentSize(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow))
-                .height(TOOLBAR).then(if (searching) Modifier.fillMaxWidth() else Modifier).padding(6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                if (searching) {
-                    Icon(painterResource(R.drawable.ic_search), null, Modifier.padding(start = Space.s12).size(20.dp), tint = p.textSecondary)
-                    Box(Modifier.weight(1f).padding(horizontal = Space.s12)) {
-                        if (query.isEmpty()) Text(stringResource(R.string.search), color = p.textSecondary, style = Type.body)
-                        BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
-                            textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
-                    }
-                    IconButton(onClick = { searching = false; query = "" }, Modifier.size(44.dp)) {
-                        Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close), Modifier.size(20.dp), tint = p.textSecondary)
-                    }
-                } else {
-                    Row(Modifier.height(44.dp).clip(CircleShape).clickable { searching = true }.padding(horizontal = Space.s16),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = p.textSecondary)
-                        Spacer(Modifier.width(Space.s8))
-                        Text(stringResource(R.string.search), style = Type.labelStrong, color = p.textSecondary)
-                    }
-                    Spacer(Modifier.width(Space.s4))
-                    Row(Modifier.height(44.dp).clip(CircleShape).background(p.actionPrimary).clickable {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.newChat()
-                    }.padding(start = Space.s12, end = Space.s16), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(20.dp), tint = p.textOnAction)
-                        Spacer(Modifier.width(Space.s6))
-                        Text(stringResource(R.string.new_chat), style = Type.labelStrong, color = p.textOnAction)
-                    }
+            // 0 = a row along the bottom, 1 = a column in the rail. Every button glides between its two places.
+            val turn by animateFloatAsState(if (collapsed) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), label = "nav turn")
+            val open = { if (collapsed) onToggle?.invoke() }
+            if (searching && !collapsed) Row(Modifier.floating().animateContentSize(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow))
+                .height(NAV).fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.padding(start = Space.s12).size(20.dp), tint = p.textSecondary)
+                Box(Modifier.weight(1f).padding(horizontal = Space.s12)) {
+                    if (query.isEmpty()) Text(stringResource(R.string.search), color = p.textSecondary, style = Type.body)
+                    BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                        textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
                 }
+                IconButton(onClick = { searching = false; query = "" }, Modifier.size(44.dp)) {
+                    Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close), Modifier.size(20.dp), tint = p.textSecondary)
+                }
+            } else TurningBar(turn, Modifier.floating(RoundedCornerShape(28.dp)).padding(6.dp)) {
+                // In the rail there is no list to switch, so a tab or search first opens the pane.
+                NavTab(R.drawable.ic_robot, stringResource(R.string.bots), ui.tab == 0, labelled && !collapsed) { vm.setTab(0); open() }
+                NavTab(R.drawable.ic_chats, stringResource(R.string.sessions), ui.tab == 1, labelled && !collapsed) { vm.setTab(1); open() }
+                // A rule between the places and the actions; it turns with the bar.
+                Box(Modifier.padding(2.dp).size(width = lerp(1.dp, 20.dp, turn), height = lerp(20.dp, 1.dp, turn)).background(p.borderSubtle))
+                Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.search)) { open(); searching = true },
+                    contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), tint = p.textPrimary) }
+                Box(Modifier.size(44.dp).clip(CircleShape).background(p.surfaceMuted).clickable(onClickLabel = stringResource(R.string.new_chat)) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.newChat()
+                }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(22.dp), tint = p.textPrimary) }
             }
         }
     }
@@ -259,6 +277,47 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
             text = { Text(row.title.ifBlank { row.preview }, style = Type.body) },
             confirmButton = { TextButton(onClick = { deleting = null; vm.delete(row) }) { Text(stringResource(R.string.delete), color = p.statusUrgent) } },
             dismissButton = { TextButton(onClick = { deleting = null }) { Text(stringResource(R.string.cancel)) } })
+    }
+}
+
+/**
+ * Lays its children out as a row ([turn] = 0), a column ([turn] = 1), or anywhere between: each child sits on
+ * the straight line from its place in the row to its place in the column, and the bar's own size follows.
+ */
+@Composable
+private fun TurningBar(turn: Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, _ ->
+        val gap = 4.dp.roundToPx()
+        val items = measurables.map { it.measure(Constraints()) }
+        val rowWidth = items.sumOf { it.width } + gap * (items.size - 1)
+        val rowHeight = items.maxOf { it.height }
+        val columnWidth = items.maxOf { it.width }
+        val columnHeight = items.sumOf { it.height } + gap * (items.size - 1)
+        layout(lerp(rowWidth, columnWidth, turn), lerp(rowHeight, columnHeight, turn)) {
+            var x = 0
+            var y = 0
+            for (item in items) {
+                item.place(lerp(x, (columnWidth - item.width) / 2, turn), lerp((rowHeight - item.height) / 2, y, turn))
+                x += item.width + gap
+                y += item.height + gap
+            }
+        }
+    }
+}
+
+/** One of the two places in the nav bar. The selected one fills in and, where there is room, spells its name. */
+@Composable
+private fun NavTab(icon: Int, label: String, selected: Boolean, labelled: Boolean, onClick: () -> Unit) {
+    val p = LocalPalette.current
+    val fill by animateColorAsState(if (selected) p.actionPrimary else Color.Transparent, tween(Motion.standard), label = "nav fill")
+    val tint by animateColorAsState(if (selected) p.textOnAction else p.textSecondary, tween(Motion.standard), label = "nav tint")
+    Row(Modifier.height(44.dp).clip(CircleShape).background(fill).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
+        AnimatedVisibility(selected && labelled, enter = expandHorizontally(tween(Motion.standard)) + fadeIn(tween(Motion.standard)),
+            exit = shrinkHorizontally(tween(Motion.standard)) + fadeOut(tween(Motion.quick))) {
+            Text(label, Modifier.padding(start = Space.s6, end = Space.s4), style = Type.labelStrong, color = p.textOnAction, maxLines = 1)
+        }
     }
 }
 

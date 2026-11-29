@@ -63,4 +63,7 @@
     <string name="new_session">New session</string>
     <string name="latest">Jump to latest</string>
     <string name="new_action">New</string>
+    <string name="pick_chat">Pick a bot or a session to start.</string>
+    <string name="collapse">Collapse list</string>
+    <string name="expand">Expand list</string>
 </resources>

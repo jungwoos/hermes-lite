@@ -1,0 +1,33 @@
+<resources>
+    <string name="app_name">Hermes Lite</string>
+    <string name="tagline">Your Hermes agent, simply.</string>
+    <string name="address">Server address</string>
+    <string name="address_hint">http://my-mac.tailnet.ts.net:9119</string>
+    <string name="username">Username</string>
+    <string name="password">Password</string>
+    <string name="connect">Connect</string>
+    <string name="unofficial">Unofficial client for Hermes Agent. Connects only to your own server.</string>
+    <string name="err_address">Enter a valid server address.</string>
+    <string name="err_sign_in">Hermes didn\'t accept the username or password.</string>
+    <string name="err_not_hermes">This address isn\'t a Hermes dashboard.</string>
+    <string name="err_unreachable">Can\'t reach the server. Check the address and your network.</string>
+    <string name="new_chat">New chat</string>
+    <string name="sign_out">Sign out</string>
+    <string name="more">More</string>
+    <string name="empty_chat">What can I help with?</string>
+    <string name="message_hint">Message</string>
+    <string name="answer_hint">Type an answer</string>
+    <string name="send">Send</string>
+    <string name="stop">Stop</string>
+    <string name="thinking">Thinking</string>
+    <string name="working">Working…</string>
+    <string name="stopped">Stopped</string>
+    <string name="lost">Connection lost</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="approval_title">Approval needed</string>
+    <string name="choice_once">Allow once</string>
+    <string name="choice_session">Allow this session</string>
+    <string name="choice_always">Always allow</string>
+    <string name="choice_deny">Deny</string>
+    <string name="skip">Skip</string>
+</resources>

@@ -61,4 +61,6 @@
     <string name="open_source">Open source licences</string>
     <string name="close">Close</string>
     <string name="new_session">New session</string>
+    <string name="latest">Jump to latest</string>
+    <string name="new_action">New</string>
 </resources>

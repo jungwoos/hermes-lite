@@ -28,7 +28,7 @@ Plain HTTP is allowed because dashboards on a LAN or tailnet often have no certi
 
 ## Limits
 
-- One server, and the session list shows the default profile only.
+- One server.
 - A reply that finishes after the app is swiped away is not announced. There is no server push.
 - A file other than an image is capped at 8 MB.
 - Tested against Hermes Agent 0.23.5. The dashboard protocol is not a public API and can change between releases.

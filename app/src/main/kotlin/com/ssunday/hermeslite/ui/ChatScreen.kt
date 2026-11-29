@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
@@ -48,15 +49,17 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
@@ -72,8 +75,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -83,6 +89,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -107,6 +114,7 @@ import com.ssunday.hermeslite.chat.Stopped
 import com.ssunday.hermeslite.chat.Thinking
 import com.ssunday.hermeslite.chat.ToolCall
 import com.ssunday.hermeslite.chat.UserMsg
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -157,28 +165,10 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
     if (card != null) lastCard = card
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(chat.title ?: ui.chatName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.new_chat), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, style = Type.title)
-                },
-                navigationIcon = {
-                    IconButton(onClick = vm::closeChat) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
-                },
-                actions = {
-                    if (ui.isBot) IconButton(onClick = vm::newSessionWithBot) { Icon(Icons.Default.Add, stringResource(R.string.new_session)) }
-                    if (vm.canRename) {
-                        var menu by remember { mutableStateOf(false) }
-                        IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
-                        DropdownMenu(menu, { menu = false }) {
-                            DropdownMenuItem(text = { Text(stringResource(R.string.rename), style = Type.body) }, onClick = { menu = false; renaming = true })
-                        }
-                    }
-                })
-        },
         bottomBar = {
-            Column(Modifier.windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(horizontal = Space.s12, vertical = Space.s8)) {
+            // The composer floats: the transcript runs on beneath it and fades out behind this gradient.
+            Column(Modifier.background(Brush.verticalGradient(0f to p.surfaceBase.copy(alpha = 0f), 0.3f to p.surfaceBase))
+                .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)).padding(horizontal = Space.s12).padding(top = Space.s20, bottom = Space.s8)) {
                 if (ui.lost) Row(Modifier.fillMaxWidth().padding(horizontal = Space.s4), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.lost), Modifier.weight(1f), color = p.statusUrgent, style = Type.label)
                     TextButton(onClick = vm::reconnect, enabled = !ui.busy) { Text(stringResource(R.string.reconnect)) }
@@ -225,12 +215,59 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
             else Text(stringResource(R.string.empty_chat), style = Type.headline, color = p.textSecondary)
         }
         // Reversed so the newest row stays pinned to the bottom while a reply streams in.
+        // The list is reversed, so its far end is the oldest row: reaching it asks for the page before.
+        val list = rememberLazyListState()
+        LaunchedEffect(list, ui.hasEarlier, chat.prepended, chat.items.isEmpty()) {
+            snapshotFlow { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 3 } }
+                .collect { atTop -> if (atTop) vm.loadEarlier() }
+        }
         LazyColumn(
-            Modifier.fillMaxSize().padding(pad), reverseLayout = true,
-            contentPadding = PaddingValues(horizontal = Space.s16, vertical = Space.s12), verticalArrangement = Arrangement.spacedBy(Space.s16),
+            Modifier.fillMaxSize(), state = list, reverseLayout = true,
+            contentPadding = PaddingValues(start = Space.s16, end = Space.s16, top = pad.calculateTopPadding() + 64.dp, bottom = pad.calculateBottomPadding()),
+            verticalArrangement = Arrangement.spacedBy(Space.s16),
         ) {
             if (chat.running && chat.items.lastOrNull() !is AssistantMsg) item(key = "working") { Working(Modifier.animateItem()) }
-            itemsIndexed(chat.items.asReversed(), key = { i, _ -> chat.items.size - 1 - i }) { _, item -> ItemRow(item, Modifier.animateItem()) }
+            itemsIndexed(chat.items.asReversed(), key = { i, _ -> chat.items.size - 1 - i - chat.prepended }) { _, item -> ItemRow(item, Modifier.animateItem()) }
+            if (ui.loadingEarlier) item(key = "earlier") {
+                Box(Modifier.fillMaxWidth().padding(vertical = Space.s8), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 1.5.dp, color = p.textSecondary)
+                }
+            }
+        }
+        // No bar across the top: back, the title and the actions float as separate buttons over the transcript,
+        // which fades out behind them.
+        Box(Modifier.fillMaxWidth().height(pad.calculateTopPadding() + 72.dp)
+            .background(Brush.verticalGradient(0.45f to p.surfaceBase, 1f to p.surfaceBase.copy(alpha = 0f))))
+        Row(Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding() + Space.s8, start = Space.s12, end = Space.s12),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
+            Box(Modifier.size(40.dp).floating().clickable(onClickLabel = stringResource(R.string.back), onClick = vm::closeChat),
+                contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, null, tint = p.textPrimary) }
+            Box(Modifier.weight(1f)) {
+                Box(Modifier.height(40.dp).floating().padding(horizontal = Space.s16), contentAlignment = Alignment.Center) {
+                    Text(chat.title ?: ui.chatName?.takeIf { it.isNotBlank() } ?: stringResource(R.string.new_chat), maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, style = Type.labelStrong)
+                }
+            }
+            if (ui.isBot) Box(Modifier.height(40.dp).floating().clickable(onClickLabel = stringResource(R.string.new_session), onClick = vm::newSessionWithBot)
+                .padding(horizontal = Space.s16), contentAlignment = Alignment.Center) { Text(stringResource(R.string.new_action), style = Type.labelStrong) }
+            if (vm.canRename) Box {
+                var menu by remember { mutableStateOf(false) }
+                Box(Modifier.size(40.dp).floating().clickable(onClickLabel = stringResource(R.string.more)) { menu = true },
+                    contentAlignment = Alignment.Center) { Icon(Icons.Default.MoreVert, null, Modifier.size(20.dp), tint = p.textPrimary) }
+                DropdownMenu(menu, { menu = false }) {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.rename), style = Type.body) }, onClick = { menu = false; renaming = true })
+                }
+            }
+        }
+
+        // Scrolled back into history: one tap returns to the newest row.
+        val scope = rememberCoroutineScope()
+        val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
+        Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding() + Space.s4, end = Space.s16), contentAlignment = Alignment.BottomEnd) {
+            AnimatedVisibility(away, enter = scaleIn(tween(Motion.standard)) + fadeIn(), exit = scaleOut(tween(Motion.quick)) + fadeOut()) {
+                Box(Modifier.size(40.dp).floating().clickable(onClickLabel = stringResource(R.string.latest)) { scope.launch { list.animateScrollToItem(0) } },
+                    contentAlignment = Alignment.Center) { Icon(Icons.Default.KeyboardArrowDown, null, tint = p.textPrimary) }
+            }
         }
     }
 }

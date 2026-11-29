@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -68,7 +68,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
     Scaffold(topBar = {
         TopAppBar(
             title = { Text(stringResource(if (about) R.string.about else R.string.settings), style = Type.title) },
-            navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) } },
+            navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, stringResource(R.string.back)) } },
             actions = { if (!about) IconButton(onClick = { about = true }) { Icon(Icons.Outlined.Info, stringResource(R.string.about)) } })
     }) { pad ->
         Crossfade(about, Modifier.fillMaxSize().padding(pad), animationSpec = tween(Motion.standard), label = "settings page") { showAbout ->

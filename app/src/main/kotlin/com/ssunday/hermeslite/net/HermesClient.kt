@@ -92,6 +92,12 @@ class HermesClient(baseUrl: String) {
     /** Public, unauthenticated. Tells a Hermes dashboard apart from anything else at the address. */
     suspend fun status(): JsonObject = rest("GET", "api/status")
 
+    /** One page of a stored session's rows, oldest first; [offset] counts rows back from the newest. */
+    suspend fun messages(storedId: String, profile: String, offset: Int, limit: Int): JsonObject = rest(
+        "GET", "api/sessions/$storedId/messages", query = mapOf(
+            "profile" to profile, "order" to "latest", "limit" to limit.toString(), "offset" to offset.toString(),
+            "include_compacted" to "true", "inline_images" to "false"))
+
     suspend fun signIn(username: String, password: String) {
         rest("POST", "auth/password-login", buildJsonObject {
             put("provider", "basic"); put("username", username); put("password", password)
@@ -164,9 +170,9 @@ class HermesClient(baseUrl: String) {
         http.connectionPool.evictAll()
     }
 
-    private suspend fun rest(method: String, path: String, body: JsonObject? = null): JsonObject =
+    private suspend fun rest(method: String, path: String, body: JsonObject? = null, query: Map<String, String> = emptyMap()): JsonObject =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(base.newBuilder().addPathSegments(path).build())
+            val request = Request.Builder().url(base.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build())
                 .method(method, body?.toString()?.toRequestBody("application/json".toMediaType())).build()
             http.newCall(request).execute().use { response ->
                 val text = response.body.string()

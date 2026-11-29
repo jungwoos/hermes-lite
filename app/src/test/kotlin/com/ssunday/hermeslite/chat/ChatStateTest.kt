@@ -77,4 +77,18 @@ class ChatStateTest {
         ]""") as kotlinx.serialization.json.JsonArray)
         assertEquals(listOf(UserMsg("hi"), Thinking("hmm"), ToolCall("c1", "terminal", "ls", done = true), AssistantMsg("done")), rows)
     }
+
+    @Test fun storedPageBecomesRows() {
+        val page = (kotlinx.serialization.json.Json.parseToJsonElement("""[
+            {"id":1,"role":"user","content":"list files"},
+            {"id":2,"role":"assistant","content":"Looking.","reasoning":"plan","tool_calls":[{"id":"c1","type":"function","function":{"name":"terminal","arguments":"{\"command\": \"ls\"}"}}]},
+            {"id":3,"role":"tool","content":"a.txt","tool_call_id":"c1","tool_name":"terminal"},
+            {"id":4,"role":"assistant","content":"One file.","tool_calls":"[]"},
+            {"id":5,"role":"user","content":"[System: nudge]"},
+            {"id":6,"role":"user","content":"raw","display_content":"what I typed"},
+            {"id":7,"role":"user","content":"gone","display_kind":"hidden"}
+        ]""") as kotlinx.serialization.json.JsonArray).map { it as kotlinx.serialization.json.JsonObject }
+        assertEquals(listOf(UserMsg("list files"), Thinking("plan"), AssistantMsg("Looking."),
+            ToolCall("c1", "terminal", """{"command": "ls"}""", done = true), AssistantMsg("One file."), UserMsg("what I typed")), rows(page))
+    }
 }

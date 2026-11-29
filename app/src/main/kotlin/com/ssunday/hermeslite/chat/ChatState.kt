@@ -2,6 +2,7 @@ package com.ssunday.hermeslite.chat
 
 import com.ssunday.hermeslite.net.Frame
 import com.ssunday.hermeslite.net.str
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 
@@ -24,6 +25,8 @@ data class ChatState(
     val running: Boolean = false,
     val ask: Ask? = null,
     val title: String? = null,
+    /** How many rows were added in front by "load earlier"; keeps list keys stable across those inserts. */
+    val prepended: Int = 0,
 )
 
 private val DEFAULT_CHOICES = listOf("once", "session", "always", "deny")
@@ -42,6 +45,32 @@ fun transcript(messages: JsonArray): List<Item> = messages.flatMap { m ->
         "assistant" -> listOfNotNull(
             o["reasoning"].str()?.takeIf { it.isNotBlank() }?.let(::Thinking), text.takeIf { it.isNotBlank() }?.let(::AssistantMsg))
         "tool" -> listOf(ToolCall(o["tool_call_id"].str().orEmpty(), o["name"].str() ?: "tool", o["context"].str().orEmpty(), done = true))
+        else -> emptyList()
+    }
+}
+
+/**
+ * Turns one page of stored rows (`GET /api/sessions/{id}/messages`) into transcript rows.
+ * A tool call shows from the assistant row that made it, so the separate `tool` result rows are skipped.
+ */
+fun rows(messages: List<JsonObject>): List<Item> = messages.flatMap { o ->
+    if (o["display_kind"].str() == "hidden" || o["_compressed_summary"].str() == "true") return@flatMap emptyList()
+    val text = o["display_content"].str() ?: o["content"].str().orEmpty()
+    when (o["role"].str()) {
+        "user" -> if (text.isBlank() || text.startsWith("[System:")) emptyList() else listOf(UserMsg(text))
+        "assistant" -> {
+            val calls = when (val raw = o["tool_calls"]) {
+                is JsonArray -> raw
+                // Older rows keep the calls as a JSON string.
+                else -> raw.str()?.let { runCatching { Json.parseToJsonElement(it) as? JsonArray }.getOrNull() }
+            }.orEmpty().mapNotNull { call ->
+                val c = call as? JsonObject ?: return@mapNotNull null
+                val fn = c["function"] as? JsonObject
+                ToolCall(c["id"].str().orEmpty(), fn?.get("name").str() ?: c["name"].str() ?: "tool",
+                    (fn?.get("arguments").str() ?: "").replace(Regex("\\s+"), " ").take(120), done = true)
+            }
+            listOfNotNull(o["reasoning"].str()?.takeIf { it.isNotBlank() }?.let(::Thinking), text.takeIf { it.isNotBlank() }?.let(::AssistantMsg)) + calls
+        }
         else -> emptyList()
     }
 }

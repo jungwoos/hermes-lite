@@ -1,0 +1,8 @@
+<resources>
+    <color name="surface_base">#FFFFFF</color>
+    <color name="icon_background">#FFFFFF</color>
+    <!-- The window paints the app's own surface, so launch never flashes another colour. -->
+    <style name="Theme.HermesLite" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/surface_base</item>
+    </style>
+</resources>

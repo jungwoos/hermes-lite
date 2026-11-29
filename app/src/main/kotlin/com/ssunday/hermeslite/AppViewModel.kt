@@ -40,6 +40,8 @@ data class UiState(
     val busy: Boolean = false,
     val error: String? = null,
     val lost: Boolean = false,
+    /** Signing in with the saved password at launch; the connect form stays hidden meanwhile. */
+    val restoring: Boolean = false,
     val url: String = "",
     val user: String = "",
     val chat: ChatState = ChatState(),
@@ -102,7 +104,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Signs in again with the saved password, if there is one. */
     fun reconnect() {
         val pass = prefs.getString("pass", null)?.let(Vault::open) ?: return
-        if (_ui.value.url.isNotEmpty()) connect(_ui.value.url, _ui.value.user, pass)
+        if (_ui.value.url.isEmpty()) return
+        if (!_ui.value.connected) _ui.update { it.copy(restoring = true) }
+        connect(_ui.value.url, _ui.value.user, pass)
     }
 
     fun connect(address: String, user: String, pass: String) {
@@ -110,7 +114,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(busy = true, error = null, url = url, user = user) }
         viewModelScope.launch {
             val next = try { HermesClient(url) } catch (_: IllegalArgumentException) {
-                _ui.update { it.copy(busy = false, error = text(R.string.err_address)) }; return@launch
+                _ui.update { it.copy(busy = false, restoring = false, error = text(R.string.err_address)) }; return@launch
             }
             try {
                 // Only a Hermes dashboard reports this flag; never send the password to anything else.
@@ -125,7 +129,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     e is IOException -> text(R.string.err_unreachable)
                     else -> e.message ?: text(R.string.err_unreachable)
                 }
-                _ui.update { it.copy(busy = false, connected = false, error = message) }
+                _ui.update { it.copy(busy = false, connected = false, restoring = false, error = message) }
                 return@launch
             }
             prefs.edit().putString("url", url).putString("user", user).putString("pass", Vault.seal(pass)).apply()
@@ -134,7 +138,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // shortcut: after a reconnect the open chat keeps its rows but is detached (the next message
             // starts a new session); upgrade by re-running session.resume on the stored id.
             sessionId = null
-            _ui.update { it.copy(connected = true, busy = false, lost = false, chat = it.chat.copy(running = false, ask = null)) }
+            _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, chat = it.chat.copy(running = false, ask = null)) }
             refresh()
             try {
                 for (frame in next.frames) onFrame(next, frame)
@@ -235,7 +239,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun closeChat() {
         opened++
         sessionId = null
-        _ui.update { it.copy(open = false, busy = false, chat = ChatState()) }
+        // The rows stay while the screen slides away; open() clears them.
+        _ui.update { it.copy(open = false, busy = false) }
         refresh()
     }
 

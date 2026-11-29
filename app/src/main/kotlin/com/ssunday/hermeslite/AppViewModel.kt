@@ -70,6 +70,8 @@ data class UiState(
     /** Which list row the open chat came from ("profile/storedId"), so a two-pane layout can mark it. */
     val openKey: String? = null,
     val settings: Boolean = false,
+    /** Chat text size chosen in Settings: 0 small, 1 default, 2 big. */
+    val chatSize: Int = 1,
     /** Older rows of the open chat exist on the host and load when the list is scrolled to its top. */
     /** The home lists are being reloaded (pull to refresh shows it). */
     val refreshing: Boolean = false,
@@ -117,7 +119,8 @@ private object Vault {
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("server", 0)
-    private val _ui = MutableStateFlow(UiState(url = prefs.getString("url", "")!!, user = prefs.getString("user", "")!!))
+    private val _ui = MutableStateFlow(UiState(url = prefs.getString("url", "")!!, user = prefs.getString("user", "")!!,
+        chatSize = prefs.getInt("chat_size", 1).coerceIn(0, 2)))
     val ui: StateFlow<UiState> = _ui
 
     private var client: HermesClient? = null
@@ -273,6 +276,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }.awaitAll().flatten().sortedByDescending { it.startedAt }
             _ui.update { it.copy(sessions = sessions, refreshing = false) }
         }
+    }
+
+    fun setChatSize(size: Int) {
+        prefs.edit().putInt("chat_size", size).apply()
+        _ui.update { it.copy(chatSize = size) }
     }
 
     fun openSettings() = _ui.update { it.copy(settings = true) }
@@ -514,7 +522,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         client = null
         sessionId = null
         opened++
-        _ui.update { UiState(url = it.url, user = it.user) }
+        _ui.update { UiState(url = it.url, user = it.user, chatSize = it.chatSize) }
     }
 
     override fun onCleared() { client?.close() }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -111,6 +112,8 @@ private fun ago(epochSeconds: Double): String {
 
 private val BAR = 64.dp
 private val NAV = 56.dp
+/** Height of the nav bar when it stands upright in the rail: four 44 dp buttons, the rule, gaps and padding. */
+private val RAIL_NAV = 212.dp
 
 /**
  * The list of bots and sessions. It fills the phone's screen when folded and is the narrow left pane when
@@ -129,6 +132,8 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
     var searching by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SessionRow?>(null) }
     BackHandler(searching) { searching = false; query = "" }
+    // The row to mark as open. While settings cover the chat, the gear is what is lit, not a row.
+    val marked = ui.openKey.takeUnless { ui.settings }
 
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -154,7 +159,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
                         if (rows.isEmpty()) item(key = "empty") { Empty(stringResource(R.string.no_sessions)) }
                         items(rows, key = { it.profile + "/" + it.id }) { row ->
                             // The row the open chat came from is marked, which matters once list and chat sit side by side.
-                            val on = ui.openKey == row.profile + "/" + row.id
+                            val on = marked == row.profile + "/" + row.id
                             Column(Modifier.animateItem().fillMaxWidth().padding(horizontal = Space.s8).clip(RoundedCornerShape(Radius.md))
                                 .background(if (on) p.surfaceMuted else Color.Transparent)
                                 .combinedClickable(onClick = { vm.openSession(row) }, onLongClick = {
@@ -180,7 +185,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
                         val bots = ui.bots.filter { query.isBlank() || it.label.contains(query, true) || it.description.contains(query, true) }
                         if (bots.isEmpty()) item(key = "empty") { Empty(stringResource(R.string.no_bots)) }
                         items(bots, key = { it.name }) { bot ->
-                            val on = bot.chatId != null && ui.openKey == bot.name + "/" + bot.chatId
+                            val on = bot.chatId != null && marked == bot.name + "/" + bot.chatId
                             Row(Modifier.animateItem().fillMaxWidth().padding(horizontal = Space.s8).clip(RoundedCornerShape(Radius.md))
                                 .background(if (on) p.surfaceMuted else Color.Transparent).clickable { vm.openBot(bot) }
                                 .padding(horizontal = Space.s12, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
@@ -204,8 +209,25 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
             }
         }
 
+        // In the rail the bots stay within reach as a column of their avatars; a tap opens that bot's chat.
+        if (collapsed && ui.tab == 0) LazyColumn(Modifier.fillMaxSize().alpha(1f - listAlpha), horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(Space.s8),
+            contentPadding = PaddingValues(top = status + Space.s8 + 96.dp + Space.s8, bottom = nav + Space.s12 + RAIL_NAV + Space.s16)) {
+            items(ui.bots, key = { it.name }) { bot ->
+                val hue = p.accents[bot.name.hashCode().absoluteValue % p.accents.size]
+                val on = bot.chatId != null && marked == bot.name + "/" + bot.chatId
+                // The open bot wears a ring, since there is no row to tint here.
+                Box(Modifier.size(52.dp).clip(CircleShape).border(2.dp, if (on) p.actionPrimary else Color.Transparent, CircleShape)
+                    .clickable(onClickLabel = bot.label) { vm.openBot(bot) }, contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(44.dp).clip(CircleShape).background(hue.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                        Text(bot.label.take(1).uppercase(), style = Type.bodyStrong, color = hue)
+                    }
+                }
+            }
+        }
+
         // Rows fade out as they pass behind the nav bar.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(bottom + Space.s8)
+        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((if (collapsed) nav + Space.s12 + RAIL_NAV + Space.s16 else bottom) + Space.s8)
             .background(Brush.verticalGradient(listOf(p.surfaceBase.copy(alpha = 0f), p.surfaceBase))))
 
         // The app bar stays put, flush with the top: the name and settings, and as a pane the menu button that folds it.

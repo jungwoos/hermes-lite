@@ -68,6 +68,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -91,11 +92,13 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mikepenz.markdown.m3.Markdown
 import com.ssunday.hermeslite.AppViewModel
@@ -121,6 +124,9 @@ import kotlinx.serialization.json.put
 
 /** The widest a line of conversation gets; beyond it the column stays centred. */
 private val READING = 680.dp
+
+/** Small, Default, Big. */
+private val CHAT_SCALE = floatArrayOf(0.88f, 1f, 1.16f)
 
 /**
  * One conversation. [paneOfTwo] is true when the list sits beside it on a wide screen: then there is nothing
@@ -230,6 +236,9 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
             snapshotFlow { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 3 } }
                 .collect { atTop -> if (atTop) vm.loadEarlier() }
         }
+        // The size chosen in Settings scales every piece of text in the transcript together, headings and code included.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * CHAT_SCALE[ui.chatSize.coerceIn(0, 2)])) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = READING).fillMaxSize(), state = list, reverseLayout = true,
@@ -243,6 +252,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
                     CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 1.5.dp, color = p.textSecondary)
                 }
             }
+        }
         }
         }
         // No bar across the top: back, the title and the actions float as separate buttons over the transcript,

@@ -5,6 +5,10 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.widthIn
@@ -88,6 +92,20 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
                     Row2(stringResource(R.string.address), ui.url)
                     Row2(stringResource(R.string.username), ui.user)
                     Row2(stringResource(R.string.sign_out), null, color = p.statusUrgent, onClick = vm::signOut)
+
+                    Header(stringResource(R.string.chat))
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.text_size), Modifier.weight(1f), style = Type.body)
+                        // Three sizes, picked in place; the chat follows at once.
+                        Row(Modifier.clip(CircleShape).background(p.surfaceMuted).padding(3.dp)) {
+                            listOf(R.string.size_small, R.string.size_default, R.string.size_big).forEachIndexed { i, label ->
+                                val on = ui.chatSize == i
+                                Text(stringResource(label), Modifier.clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
+                                    .clickable { vm.setChatSize(i) }.padding(horizontal = Space.s12, vertical = Space.s8),
+                                    style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
+                            }
+                        }
+                    }
 
                     Header(stringResource(R.string.notifications))
                     Row2(stringResource(R.string.notification_settings), stringResource(R.string.notification_settings_hint)) {

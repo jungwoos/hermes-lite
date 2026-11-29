@@ -73,4 +73,6 @@ The dashboard protocol was worked out from the Hermes Agent source and from [Her
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Pretendard is under the SIL Open Font License 1.1; the libraries the app bundles are under Apache 2.0. Both texts ship in the app under Settings.
+MIT, see [LICENSE](LICENSE). Pretendard is under the SIL Open Font License 1.1, the icons are [Phosphor](https://phosphoricons.com) (MIT), and the libraries the app bundles are under Apache 2.0. The licence texts ship in the app under Settings → About.
+
+[Privacy policy](docs/privacy.md)

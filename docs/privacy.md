@@ -39,4 +39,4 @@ The app is not directed at children.
 
 ## Changes and contact
 
-Changes to this policy are published at this address. Questions: open an issue on the project's GitHub repository.
+Changes to this policy are published at this address. Questions: open an issue at https://github.com/jungwoos/hermes-lite/issues.

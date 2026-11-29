@@ -8,3 +8,4 @@ local.properties
 .kotlin/
 keystore.properties
 store/*.mp4
+.DS_Store

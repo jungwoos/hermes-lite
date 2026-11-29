@@ -7,3 +7,4 @@ local.properties
 *.keystore
 .kotlin/
 keystore.properties
+store/*.mp4

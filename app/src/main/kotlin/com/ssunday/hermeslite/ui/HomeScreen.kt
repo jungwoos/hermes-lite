@@ -85,7 +85,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                     IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }
                     DropdownMenu(menu, { menu = false }) {
                         DropdownMenuItem(text = { Text(stringResource(R.string.refresh), style = Type.body) }, onClick = { menu = false; vm.refresh() })
-                        DropdownMenuItem(text = { Text(stringResource(R.string.sign_out), style = Type.body) }, onClick = { menu = false; vm.signOut() })
+                        DropdownMenuItem(text = { Text(stringResource(R.string.settings), style = Type.body) }, onClick = { menu = false; vm.openSettings() })
                     }
                 })
         },
@@ -135,7 +135,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                     val rows = ui.sessions.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) }
                     if (rows.isEmpty()) Empty(stringResource(R.string.no_sessions))
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = Space.s8)) {
-                        items(rows, key = { it.id }) { row ->
+                        items(rows, key = { it.profile + "/" + it.id }) { row ->
                             Column(Modifier.animateItem().fillMaxWidth()
                                 .combinedClickable(onClick = { vm.openSession(row) }, onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress); deleting = row
@@ -144,6 +144,12 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                                     Text(row.title.ifBlank { row.preview.ifBlank { stringResource(R.string.untitled) } }, Modifier.weight(1f),
                                         maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.bodyStrong)
                                     Spacer(Modifier.width(Space.s12))
+                                    // Whose session it is, when it isn't the default profile's.
+                                    if (row.profile != "default") {
+                                        Text(row.profile, Modifier.clip(CircleShape).background(p.surfaceMuted).padding(horizontal = Space.s8, vertical = Space.s2),
+                                            style = Type.caption, color = p.textSecondary)
+                                        Spacer(Modifier.width(Space.s8))
+                                    }
                                     Text(DateUtils.getRelativeTimeSpanString((row.startedAt * 1000).toLong(), System.currentTimeMillis(),
                                         DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE).toString(), style = Type.caption, color = p.textSecondary)
                                 }

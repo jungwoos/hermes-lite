@@ -25,6 +25,8 @@ import com.ssunday.hermeslite.net.HermesClient
 import com.ssunday.hermeslite.net.HermesException
 import com.ssunday.hermeslite.net.str
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -59,6 +61,7 @@ data class UiState(
     /** Title to show until the host names the session: the row's title or the bot's name. */
     val chatName: String? = null,
     val isBot: Boolean = false,
+    val settings: Boolean = false,
     val tab: Int = 1,
     val sessions: List<SessionRow> = emptyList(),
     val bots: List<Bot> = emptyList(),
@@ -71,7 +74,7 @@ data class UiState(
 
 data class Attachment(val uri: Uri, val name: String, val mime: String)
 
-data class SessionRow(val id: String, val title: String, val preview: String, val startedAt: Double)
+data class SessionRow(val id: String, val title: String, val preview: String, val startedAt: Double, val profile: String = "default")
 
 /** A Hermes Profile shown as a contact; [chatId] is its one ongoing "Bot Chat", if it has one yet. */
 data class Bot(val name: String, val label: String, val description: String, val preview: String, val chatId: String?)
@@ -108,6 +111,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private var profile = DEFAULT_PROFILE
     /** Runtime id of the session on screen; null until it is created or attached. */
     private var sessionId: String? = null
+    /** Stored id of that session: what to resume after the socket drops and comes back. */
+    private var storedId: String? = null
     /** Bumped on every open/close so a slow attach can't land on a chat the user already left. */
     private var opened = 0
 
@@ -175,11 +180,14 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             prefs.edit().putString("url", url).putString("user", user).putString("pass", Vault.seal(pass)).apply()
             client?.close()
             client = next
-            // shortcut: after a reconnect the open chat keeps its rows but is detached (the next message
-            // starts a new session); upgrade by re-running session.resume on the stored id.
             sessionId = null
+            val resumeId = storedId?.takeIf { _ui.value.open }
             _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, chat = it.chat.copy(running = false, ask = null)) }
             refresh()
+            // The chat that was open when the socket dropped picks up where the host now is.
+            if (resumeId != null) launch {
+                runCatching { land(resume(next, resumeId, profile)) }.onFailure { Log.w("HermesLite", "resume after reconnect", it) }
+            }
             if (sharedWhileAway) { sharedWhileAway = false; if (!_ui.value.open) newChat() }
             try {
                 for (frame in next.frames) onFrame(next, frame)
@@ -205,38 +213,52 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (mine) chat { reduce(frame) }
     }
 
-    /** Reloads the home lists: recent sessions of the default profile, and every profile as a bot. */
+    /** Reloads the home lists: every profile as a bot, and the recent sessions of all of them, newest first. */
     fun refresh() {
         val c = client ?: return
         viewModelScope.launch {
-            runCatching {
-                // shortcut: only the default profile's 100 newest sessions, searched on the device;
-                // upgrade to a profile filter and /api/sessions/search when someone needs more.
-                val rows = (c.call("session.list", buildJsonObject { put("profile", DEFAULT_PROFILE); put("limit", 100) }) as JsonObject)["sessions"] as? JsonArray
-                _ui.update { ui -> ui.copy(sessions = rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
-                    // Scheduled and machine-made sessions are not conversations to pick up.
-                    if (o["source"].str() in setOf("cron", "kanban", "oneshot", "subagent", "tool")) return@let null
-                    SessionRow(o["resolved_id"].str() ?: o["id"].str() ?: return@let null, o["title"].str().orEmpty(),
-                        o["preview"].str().orEmpty(), (o["started_at"] as? JsonPrimitive)?.doubleOrNull ?: 0.0)
-                } }) }
-            }.onFailure { Log.w("HermesLite", "session.list", it) }
-            runCatching {
+            val bots = runCatching {
                 val rows = (c.call("profiles.list", buildJsonObject { put("include_sessions", true) }) as JsonObject)["profiles"] as? JsonArray
-                _ui.update { ui -> ui.copy(bots = rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
+                rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
                     val name = o["name"].str() ?: return@let null
                     val botChat = o["canonical_session"] as? JsonObject
                     Bot(name, o["display_name"].str()?.takeIf { it.isNotBlank() } ?: name, o["description"].str().orEmpty(),
                         botChat?.get("preview").str().orEmpty(), botChat?.get("resolved_id").str() ?: botChat?.get("id").str())
-                } }) }
-            }.onFailure { Log.w("HermesLite", "profiles.list", it) }
+                } }
+            }.onFailure { Log.w("HermesLite", "profiles.list", it) }.getOrNull()
+            if (bots != null) _ui.update { it.copy(bots = bots) }
+            // shortcut: one session.list per profile, the newest 100 of each before scheduled runs are dropped
+            // (a busy cron can still crowd out older chats), searched on the device;
+            // upgrade to the paged /api/sessions route and its search when lists outgrow this.
+            val profiles = bots?.map { it.name }?.ifEmpty { null } ?: listOf(DEFAULT_PROFILE)
+            val sessions = profiles.map { profile ->
+                async {
+                    runCatching {
+                        val rows = (c.call("session.list", buildJsonObject { put("profile", profile); put("limit", 100) }) as JsonObject)["sessions"] as? JsonArray
+                        rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
+                            // Scheduled and machine-made sessions are not conversations to pick up.
+                            if (o["source"].str() in setOf("cron", "kanban", "oneshot", "subagent", "tool")) return@let null
+                            SessionRow(o["resolved_id"].str() ?: o["id"].str() ?: return@let null, o["title"].str().orEmpty(),
+                                o["preview"].str().orEmpty(), (o["started_at"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, profile)
+                        } }
+                    }.onFailure { Log.w("HermesLite", "session.list $profile", it) }.getOrDefault(emptyList())
+                }
+            }.awaitAll().flatten().sortedByDescending { it.startedAt }
+            _ui.update { it.copy(sessions = sessions) }
         }
     }
+
+    fun openSettings() = _ui.update { it.copy(settings = true) }
+    fun closeSettings() = _ui.update { it.copy(settings = false) }
 
     fun setTab(tab: Int) = _ui.update { it.copy(tab = tab) }
 
     fun newChat() = open(DEFAULT_PROFILE, null, isBot = false, attach = null)
 
-    fun openSession(row: SessionRow) = open(DEFAULT_PROFILE, row.title.ifBlank { row.preview }, isBot = false) { resume(it, row.id, DEFAULT_PROFILE) }
+    fun openSession(row: SessionRow) = open(row.profile, row.title.ifBlank { row.preview }, isBot = false) { resume(it, row.id, row.profile) }
+
+    /** From a bot's chat: a fresh, ordinary session with the same profile. It is created on the first message. */
+    fun newSessionWithBot() = open(profile, _ui.value.chatName, isBot = false, attach = null)
 
     fun openBot(bot: Bot) = open(bot.name, bot.label, isBot = true) { c ->
         bot.chatId?.let { resume(c, it, bot.name) } ?: c.call("session.create", buildJsonObject {
@@ -250,25 +272,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         put("session_id", storedId); put("profile", profile); put("inline_images", false); put("source", "gui")
     }) as JsonObject
 
+    /** Puts an attached session on screen: its stored rows, the turn in flight, and any request still waiting on the user. */
+    private fun land(snapshot: JsonObject) {
+        sessionId = snapshot["session_id"].str()
+        storedId = snapshot["stored_session_id"].str() ?: storedId
+        val inflight = snapshot["inflight"] as? JsonObject
+        val items = transcript(snapshot["messages"] as? JsonArray ?: JsonArray(emptyList())) + listOfNotNull(
+            inflight?.get("user").str()?.takeIf { it.isNotBlank() }?.let { UserMsg(it) },
+            inflight?.get("assistant").str()?.takeIf { it.isNotBlank() }?.let(::AssistantMsg))
+        var chat = ChatState(items, running = snapshot["running"].str() == "true")
+        for (request in (snapshot["open_requests"] as? JsonArray).orEmpty()) {
+            val o = request as? JsonObject ?: continue
+            chat = chat.reduce(Frame.ServerRequest(o["id"].str() ?: continue, o["method"].str() ?: continue, o["params"] as? JsonObject ?: JsonObject(emptyMap())))
+        }
+        _ui.update { it.copy(busy = false, chat = chat.copy(title = it.chat.title)) }
+    }
+
     private fun open(profile: String, name: String?, isBot: Boolean, attach: (suspend (HermesClient) -> JsonObject)?) {
         val c = client ?: return
         val mine = ++opened
         this.profile = profile
         sessionId = null
+        storedId = null
         _ui.update { it.copy(open = true, chatName = name, isBot = isBot, busy = attach != null, chat = ChatState()) }
         if (attach == null) return
         viewModelScope.launch {
             try {
                 val snapshot = attach(c)
                 if (mine != opened) return@launch
-                sessionId = snapshot["session_id"].str()
-                val inflight = snapshot["inflight"] as? JsonObject
-                val items = transcript(snapshot["messages"] as? JsonArray ?: JsonArray(emptyList())) + listOfNotNull(
-                    inflight?.get("user").str()?.takeIf { it.isNotBlank() }?.let(::UserMsg),
-                    inflight?.get("assistant").str()?.takeIf { it.isNotBlank() }?.let(::AssistantMsg))
-                // shortcut: an approval left open before this attach is not restored as a card;
-                // upgrade by reading the snapshot's open_requests.
-                _ui.update { it.copy(busy = false, chat = ChatState(items, running = snapshot["running"].str() == "true")) }
+                land(snapshot)
             } catch (e: Exception) {
                 if (mine != opened) return@launch
                 _ui.update { it.copy(busy = false) }
@@ -280,6 +312,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun closeChat() {
         opened++
         sessionId = null
+        storedId = null
         // The rows stay while the screen slides away; open() clears them. The turn itself goes on at the host.
         _ui.update { it.copy(open = false, busy = false, chat = it.chat.copy(running = false, ask = null)) }
         refresh()
@@ -347,8 +380,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _ui.update { it.copy(pending = emptyList(), chat = it.chat.copy(items = it.chat.items + UserMsg(message, files.map { f -> f.name }), running = true)) }
         viewModelScope.launch {
             try {
-                val sid = sessionId ?: (c.call("session.create", buildJsonObject { put("profile", profile); put("source", "gui") }) as JsonObject)["session_id"].str()!!
-                    .also { sessionId = it }
+                val sid = sessionId ?: (c.call("session.create", buildJsonObject { put("profile", profile); put("source", "gui") }) as JsonObject).let {
+                    storedId = it["stored_session_id"].str()
+                    it["session_id"].str()!!.also { id -> sessionId = id }
+                }
                 // Images queue on the session for the next turn; other files come back as an @file: ref for the prompt.
                 val refs = files.mapNotNull { f ->
                     if (f.mime.startsWith("image/")) {
@@ -395,7 +430,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun delete(row: SessionRow) {
         val c = client ?: return
         viewModelScope.launch {
-            runCatching { c.call("session.delete", buildJsonObject { put("session_id", row.id); put("profile", DEFAULT_PROFILE) }) }
+            runCatching { c.call("session.delete", buildJsonObject { put("session_id", row.id); put("profile", row.profile) }) }
                 .onFailure { Log.w("HermesLite", "session.delete", it) }
             refresh()
         }

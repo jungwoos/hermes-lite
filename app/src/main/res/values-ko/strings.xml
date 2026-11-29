@@ -49,4 +49,14 @@
     <string name="channel_done">응답</string>
     <string name="notif_done">응답이 도착했습니다</string>
     <string name="notif_ask">Hermes가 답변을 기다리고 있습니다</string>
+    <string name="settings">설정</string>
+    <string name="server">서버</string>
+    <string name="notifications">알림</string>
+    <string name="notification_settings">알림 설정</string>
+    <string name="notification_settings_hint">응답 알림과 작업 중 알림을 켜거나 끕니다.</string>
+    <string name="about">정보</string>
+    <string name="version">버전</string>
+    <string name="open_source">오픈소스 라이선스</string>
+    <string name="close">닫기</string>
+    <string name="new_session">새 세션</string>
 </resources>

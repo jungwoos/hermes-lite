@@ -167,6 +167,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel) {
                     IconButton(onClick = vm::closeChat) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                 },
                 actions = {
+                    if (ui.isBot) IconButton(onClick = vm::newSessionWithBot) { Icon(Icons.Default.Add, stringResource(R.string.new_session)) }
                     if (vm.canRename) {
                         var menu by remember { mutableStateOf(false) }
                         IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more)) }

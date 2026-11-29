@@ -44,7 +44,7 @@ import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.R
 import com.ssunday.hermeslite.UiState
 
-private enum class Screen { Restoring, Connect, Home, Chat }
+private enum class Screen { Restoring, Connect, Home, Chat, Settings }
 
 @Composable
 fun App(vm: AppViewModel = viewModel()) {
@@ -52,6 +52,7 @@ fun App(vm: AppViewModel = viewModel()) {
     HermesTheme {
         Surface(Modifier.fillMaxSize(), color = LocalPalette.current.surfaceBase) {
             val screen = when {
+                ui.connected && ui.settings -> Screen.Settings
                 ui.connected && ui.open -> Screen.Chat
                 ui.connected -> Screen.Home
                 ui.restoring -> Screen.Restoring
@@ -61,9 +62,9 @@ fun App(vm: AppViewModel = viewModel()) {
                 val enter = fadeIn(tween(Motion.standard))
                 val exit = fadeOut(tween(Motion.quick))
                 when {
-                    // A chat slides in over the list and back out the way it came.
-                    targetState == Screen.Chat -> (slideInHorizontally(tween(Motion.standard)) { it / 5 } + enter) togetherWith exit
-                    initialState == Screen.Chat -> enter togetherWith (slideOutHorizontally(tween(Motion.standard)) { it / 5 } + exit)
+                    // A chat or settings slides in over the list and back out the way it came.
+                    targetState == Screen.Chat || targetState == Screen.Settings -> (slideInHorizontally(tween(Motion.standard)) { it / 5 } + enter) togetherWith exit
+                    initialState == Screen.Chat || initialState == Screen.Settings -> enter togetherWith (slideOutHorizontally(tween(Motion.standard)) { it / 5 } + exit)
                     else -> enter togetherWith exit
                 }
             }) { shown ->
@@ -72,6 +73,7 @@ fun App(vm: AppViewModel = viewModel()) {
                     Screen.Connect -> ConnectScreen(ui, vm::connect)
                     Screen.Home -> HomeScreen(ui, vm)
                     Screen.Chat -> ChatScreen(ui, vm)
+                    Screen.Settings -> SettingsScreen(ui, vm)
                 }
             }
         }

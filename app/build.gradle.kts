@@ -42,7 +42,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.activity:activity-compose:1.13.0")
-    implementation("androidx.compose.material:material-icons-core")
     implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.11.1")
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.46.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")

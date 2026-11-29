@@ -65,13 +65,15 @@ data class UiState(
     /** Title to show until the host names the session: the row's title or the bot's name. */
     val chatName: String? = null,
     val isBot: Boolean = false,
+    /** The chat on screen is attached to a live session on the host (so it can be renamed, for one). */
+    val attached: Boolean = false,
     val settings: Boolean = false,
     /** Older rows of the open chat exist on the host and load when the list is scrolled to its top. */
     /** The home lists are being reloaded (pull to refresh shows it). */
     val refreshing: Boolean = false,
     val hasEarlier: Boolean = false,
     val loadingEarlier: Boolean = false,
-    val tab: Int = 1,
+    val tab: Int = 0,
     val sessions: List<SessionRow> = emptyList(),
     val bots: List<Bot> = emptyList(),
     /** Files picked or shared in, waiting to go out with the next message. */
@@ -204,7 +206,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             client = next
             sessionId = null
             val resumeId = storedId?.takeIf { _ui.value.open }
-            _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, chat = it.chat.copy(running = false, ask = null)) }
+            _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
             refresh()
             // The chat that was open when the socket dropped picks up where the host now is.
             if (resumeId != null) launch {
@@ -344,7 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val o = request as? JsonObject ?: continue
             chat = chat.reduce(Frame.ServerRequest(o["id"].str() ?: continue, o["method"].str() ?: continue, o["params"] as? JsonObject ?: JsonObject(emptyMap())))
         }
-        _ui.update { it.copy(busy = false, hasEarlier = history?.second == true, loadingEarlier = false, chat = chat.copy(title = it.chat.title)) }
+        _ui.update { it.copy(busy = false, attached = true, hasEarlier = history?.second == true, loadingEarlier = false, chat = chat.copy(title = it.chat.title)) }
     }
 
     private fun open(profile: String, name: String?, isBot: Boolean, key: String? = null,
@@ -359,7 +361,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         historyOffset = 0
         historyIds.clear()
         val cached = key?.let { seen[it] }
-        _ui.update { it.copy(open = true, chatName = name, isBot = isBot, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
+        _ui.update { it.copy(open = true, chatName = name, isBot = isBot, attached = false, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
             chat = cached?.copy(running = false, ask = null) ?: ChatState()) }
         if (attach == null) return
         viewModelScope.launch {
@@ -382,7 +384,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sessionId = null
         storedId = null
         // The rows stay while the screen slides away; open() clears them. The turn itself goes on at the host.
-        _ui.update { it.copy(open = false, busy = false, chat = it.chat.copy(running = false, ask = null)) }
+        _ui.update { it.copy(open = false, busy = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
         refresh()
     }
 
@@ -452,6 +454,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     storedId = it["stored_session_id"].str()
                     it["session_id"].str()!!.also { id -> sessionId = id }
                 }
+                _ui.update { it.copy(attached = true) }
                 // Images queue on the session for the next turn; other files come back as an @file: ref for the prompt.
                 val refs = files.mapNotNull { f ->
                     if (f.mime.startsWith("image/")) {
@@ -480,9 +483,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun answer(ask: Ask, result: JsonObject) {
         if (client?.respond(ask.rpcId, result) == true) chat { if (this.ask == ask) copy(ask = null) else this }
     }
-
-    /** Whether the chat on screen can be renamed: a started, ordinary session. */
-    val canRename get() = sessionId != null && !_ui.value.isBot
 
     fun rename(title: String) {
         val c = client ?: return

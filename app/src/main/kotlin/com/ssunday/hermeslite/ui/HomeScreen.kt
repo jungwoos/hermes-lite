@@ -38,11 +38,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -71,6 +66,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -209,7 +205,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                     }
                 }
                 IconButton(onClick = vm::openSettings, Modifier.align(Alignment.CenterEnd).padding(end = Space.s8)) {
-                    Icon(Icons.Outlined.Settings, stringResource(R.string.settings), tint = p.textPrimary)
+                    Icon(painterResource(R.drawable.ic_gear), stringResource(R.string.settings), tint = p.textPrimary)
                 }
             }
         }
@@ -227,19 +223,19 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                 .height(TOOLBAR).then(if (searching) Modifier.fillMaxWidth() else Modifier).padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 if (searching) {
-                    Icon(Icons.Default.Search, null, Modifier.padding(start = Space.s12).size(20.dp), tint = p.textSecondary)
+                    Icon(painterResource(R.drawable.ic_search), null, Modifier.padding(start = Space.s12).size(20.dp), tint = p.textSecondary)
                     Box(Modifier.weight(1f).padding(horizontal = Space.s12)) {
                         if (query.isEmpty()) Text(stringResource(R.string.search), color = p.textSecondary, style = Type.body)
                         BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
                             textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
                     }
                     IconButton(onClick = { searching = false; query = "" }, Modifier.size(44.dp)) {
-                        Icon(Icons.Default.Close, stringResource(R.string.close), Modifier.size(20.dp), tint = p.textSecondary)
+                        Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close), Modifier.size(20.dp), tint = p.textSecondary)
                     }
                 } else {
                     Row(Modifier.height(44.dp).clip(CircleShape).clickable { searching = true }.padding(horizontal = Space.s16),
                         verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Search, null, Modifier.size(20.dp), tint = p.textSecondary)
+                        Icon(painterResource(R.drawable.ic_search), null, Modifier.size(20.dp), tint = p.textSecondary)
                         Spacer(Modifier.width(Space.s8))
                         Text(stringResource(R.string.search), style = Type.labelStrong, color = p.textSecondary)
                     }
@@ -247,7 +243,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel) {
                     Row(Modifier.height(44.dp).clip(CircleShape).background(p.actionPrimary).clickable {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.newChat()
                     }.padding(start = Space.s12, end = Space.s16), verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.Add, null, Modifier.size(20.dp), tint = p.textOnAction)
+                        Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(20.dp), tint = p.textOnAction)
                         Spacer(Modifier.width(Space.s6))
                         Text(stringResource(R.string.new_chat), style = Type.labelStrong, color = p.textOnAction)
                     }

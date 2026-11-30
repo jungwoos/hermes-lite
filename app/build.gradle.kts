@@ -12,7 +12,7 @@ android {
         applicationId = "com.ssunday.hermeslite"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = "0.1.0"
     }
     // The upload key lives outside the repo: keystore.properties (git-ignored) names the file and passwords.

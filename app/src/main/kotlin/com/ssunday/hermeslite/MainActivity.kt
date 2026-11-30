@@ -30,6 +30,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.visible = true
+        // The socket rarely survives a long stay in the background; pick it back up without being asked.
+        if (vm.ui.value.lost && !vm.ui.value.busy) vm.reconnect()
         Notifier.clear(this)
     }
 

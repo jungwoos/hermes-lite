@@ -203,7 +203,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     e is IOException -> text(R.string.err_unreachable)
                     else -> e.message ?: text(R.string.err_unreachable)
                 }
-                _ui.update { it.copy(busy = false, connected = false, restoring = false, error = message) }
+                // A reconnect that cannot reach the host yet keeps the screen and its Reconnect button; only a refusal signs out.
+                _ui.update { it.copy(busy = false, connected = it.connected && e is IOException, restoring = false, error = message) }
                 return@launch
             }
             prefs.edit().putString("url", url).putString("user", user).putString("pass", Vault.seal(pass)).apply()

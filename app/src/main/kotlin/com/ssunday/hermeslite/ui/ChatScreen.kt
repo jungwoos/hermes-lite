@@ -236,6 +236,13 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
             snapshotFlow { list.layoutInfo.let { it.totalItemsCount > 0 && (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - 3 } }
                 .collect { atTop -> if (atTop) vm.loadEarlier() }
         }
+        // A row added at the newest end would otherwise land below the fold: the list holds on to the row it was showing.
+        // So follow the newest row while the reader is on it, and always after their own message.
+        var pinned by remember { mutableStateOf(true) }
+        LaunchedEffect(list) { snapshotFlow { list.isScrollInProgress }.collect { if (!it) pinned = list.firstVisibleItemIndex == 0 } }
+        LaunchedEffect(chat.items.size - chat.prepended, chat.running) {
+            if (pinned || chat.items.lastOrNull() is UserMsg) list.scrollToItem(0)
+        }
         // The size chosen in Settings scales every piece of text in the transcript together, headings and code included.
         val density = LocalDensity.current
         CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * CHAT_SCALE[ui.chatSize.coerceIn(0, 2)])) {

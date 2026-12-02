@@ -170,14 +170,33 @@ class HermesClient(baseUrl: String) {
         http.connectionPool.evictAll()
     }
 
-    private suspend fun rest(method: String, path: String, body: JsonObject? = null, query: Map<String, String> = emptyMap()): JsonObject =
+    /** `null` when the server has no company plugin (404, error, or not the expected JSON). */
+    suspend fun companyOverview(): CompanyResult {
+        val (code, text) = try { send("GET", "api/plugins/company/overview") } catch (_: java.io.IOException) { return CompanyResult.Unavailable }
+        return companyOverviewResult(code, text)
+    }
+
+    /** Markdown explaining one approval item. */
+    suspend fun companyDetail(project: String, item: String): String =
+        rest("GET", "api/plugins/company/detail", query = mapOf("project" to project, "item" to item))["text"].str().orEmpty()
+
+    /** [kind] is "승인" or "했어요". */
+    suspend fun companyApprove(project: String, item: String, kind: String, note: String = ""): ApproveResult {
+        val body = buildJsonObject { put("project", project); put("item", item); put("kind", kind); put("note", note) }
+        val (code, text) = send("POST", "api/plugins/company/approve", body)
+        return approveResult(code, text)
+    }
+
+    private suspend fun rest(method: String, path: String, body: JsonObject? = null, query: Map<String, String> = emptyMap()): JsonObject {
+        val (code, text) = send(method, path, body, query)
+        if (code !in 200..299) throw HermesException(code, "$method /$path failed ($code)")
+        return runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: EMPTY
+    }
+
+    private suspend fun send(method: String, path: String, body: JsonObject? = null, query: Map<String, String> = emptyMap()): Pair<Int, String> =
         withContext(Dispatchers.IO) {
             val request = Request.Builder().url(base.newBuilder().addPathSegments(path).apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build())
                 .method(method, body?.toString()?.toRequestBody("application/json".toMediaType())).build()
-            http.newCall(request).execute().use { response ->
-                val text = response.body.string()
-                if (!response.isSuccessful) throw HermesException(response.code, "$method /$path failed (${response.code})")
-                runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: EMPTY
-            }
+            http.newCall(request).execute().use { response -> response.code to response.body.string() }
         }
 }

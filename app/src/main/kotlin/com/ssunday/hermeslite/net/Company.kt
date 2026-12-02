@@ -9,8 +9,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.doubleOrNull
 
-/** Models for the optional `company` dashboard plugin. Unknown keys are ignored; numbers may be int or float. */
-data class CompanySent(val at: Double?, val kind: String?, val item: String?, val note: String?)
+/** Models for the optional `company` dashboard plugin. Unknown keys are ignored; numbers may be int or float. [CompanySent.at] is the server text "YYYY-MM-DD HH:MM". */
+data class CompanySent(val at: String?, val kind: String?, val item: String?, val note: String?)
 
 data class CompanyRunning(val id: String?, val title: String?, val assignee: String?, val project: String?)
 
@@ -51,6 +51,15 @@ data class CompanyOverview(
 sealed interface CompanyResult {
     data class Ok(val overview: CompanyOverview) : CompanyResult
     data object Unavailable : CompanyResult
+    /** HTTP 401: the login session expired; the caller should re-login. */
+    data object SessionExpired : CompanyResult
+}
+
+/** Outcome of loading one approval's detail text. */
+sealed interface DetailResult {
+    data class Ok(val text: String) : DetailResult
+    data object Unavailable : DetailResult
+    data object SessionExpired : DetailResult
 }
 
 data class CompanyApproved(val ok: Boolean, val line: String?, val woke: Boolean)
@@ -59,15 +68,19 @@ data class CompanyApproved(val ok: Boolean, val line: String?, val woke: Boolean
 sealed interface ApproveResult {
     data class Done(val value: CompanyApproved) : ApproveResult
     data object AlreadyHandled : ApproveResult
+    /** HTTP 401: the login session expired; the caller should re-login. */
+    data object SessionExpired : ApproveResult
 }
 
 private fun JsonElement?.obj() = this as? JsonObject
 private fun JsonElement?.arr() = this as? JsonArray ?: JsonArray(emptyList())
 private fun JsonElement?.num() = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.doubleOrNull
+/** A JSON string only; numbers, booleans and null give null. */
+private fun JsonElement?.text() = (this as? JsonPrimitive)?.takeIf { it.isString }?.content
 private fun JsonElement?.int() = num()?.toInt()
 
 private fun sent(e: JsonElement?): CompanySent? = e.obj()?.let {
-    CompanySent(it["at"].num(), it["kind"].str(), it["item"].str(), it["note"].str())
+    CompanySent(it["at"].text(), it["kind"].str(), it["item"].str(), it["note"].str())
 }
 
 private fun running(e: JsonElement): CompanyRunning? = e.obj()?.let {
@@ -115,15 +128,25 @@ fun parseCompanyOverview(o: JsonObject): CompanyOverview {
 
 /** Maps the overview HTTP answer to a result: only a 2xx JSON object counts as a company plugin. */
 fun companyOverviewResult(code: Int, body: String): CompanyResult {
+    if (code == 401) return CompanyResult.SessionExpired
     if (code !in 200..299) return CompanyResult.Unavailable
     val o = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return CompanyResult.Unavailable
     if (o["projects"] !is JsonArray) return CompanyResult.Unavailable
     return CompanyResult.Ok(parseCompanyOverview(o))
 }
 
-/** Maps the approve HTTP answer; 409 becomes [ApproveResult.AlreadyHandled], other failures throw. */
+/** Maps the detail HTTP answer: only a 2xx JSON object with a string `text` is [DetailResult.Ok]. */
+fun companyDetailResult(code: Int, body: String): DetailResult {
+    if (code == 401) return DetailResult.SessionExpired
+    if (code !in 200..299) return DetailResult.Unavailable
+    val o = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull() ?: return DetailResult.Unavailable
+    return o["text"].text()?.let { DetailResult.Ok(it) } ?: DetailResult.Unavailable
+}
+
+/** Maps the approve HTTP answer; 409 becomes [ApproveResult.AlreadyHandled], 401 [ApproveResult.SessionExpired], other failures throw. */
 fun approveResult(code: Int, body: String): ApproveResult {
     if (code == 409) return ApproveResult.AlreadyHandled
+    if (code == 401) return ApproveResult.SessionExpired
     if (code !in 200..299) throw HermesException(code, "POST /approve failed ($code)")
     val o = runCatching { Json.parseToJsonElement(body) as? JsonObject }.getOrNull()
     return ApproveResult.Done(CompanyApproved(

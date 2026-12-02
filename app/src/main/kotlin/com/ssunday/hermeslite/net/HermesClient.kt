@@ -170,15 +170,17 @@ class HermesClient(baseUrl: String) {
         http.connectionPool.evictAll()
     }
 
-    /** `null` when the server has no company plugin (404, error, or not the expected JSON). */
+    /** [CompanyResult.Unavailable] when the server has no company plugin (404, error, or not the expected JSON); [CompanyResult.SessionExpired] on 401. */
     suspend fun companyOverview(): CompanyResult {
         val (code, text) = try { send("GET", "api/plugins/company/overview") } catch (_: java.io.IOException) { return CompanyResult.Unavailable }
         return companyOverviewResult(code, text)
     }
 
     /** Markdown explaining one approval item. */
-    suspend fun companyDetail(project: String, item: String): String =
-        rest("GET", "api/plugins/company/detail", query = mapOf("project" to project, "item" to item))["text"].str().orEmpty()
+    suspend fun companyDetail(project: String, item: String): DetailResult {
+        val (code, text) = try { send("GET", "api/plugins/company/detail", query = mapOf("project" to project, "item" to item)) } catch (_: java.io.IOException) { return DetailResult.Unavailable }
+        return companyDetailResult(code, text)
+    }
 
     /** [kind] is "승인" or "했어요". */
     suspend fun companyApprove(project: String, item: String, kind: String, note: String = ""): ApproveResult {

@@ -17,13 +17,13 @@ class CompanyTest {
      "next_wake":[1796254800.0,"demo"],
      "projects":[
       {"slug":"demo","name":"데모","coordinator":"demo-co","status":{"raw":"x","mtime":1.5,"approvals":["배포 승인 (정우님)","스토어 올리기"]},
-       "sent":[{"item":"스토어 올리기","at":1796250500,"kind":"승인"}],
+       "sent":[{"item":"스토어 올리기","at":"2026-12-03 10:00","kind":"승인"}],
        "counts":{"ready":2,"running":1,"blocked":0,"done_today":4},"blocked":[]},
       {"slug":"bare","coordinator":"bare-co","status":{"raw":"","mtime":null},"sent":[],"counts":{"ready":0,"running":0,"blocked":1,"done_today":0}}],
      "workers":[{"name":"builder","model":"m","ready":1,"running":[{"id":"t_aaaaaaaa","title":"Build","assignee":"builder","project":"demo"}]},{"name":"reviewer","running":[]}],
      "attention":[
       {"kind":"approval","project":"demo","text":"배포 승인 (정우님)","sent":null},
-      {"kind":"approval","project":"demo","text":"스토어 올리기","sent":{"at":1796250500,"kind":"승인","item":"스토어 올리기","note":"ok"}},
+      {"kind":"approval","project":"demo","text":"스토어 올리기","sent":{"at":"2026-12-03 10:00","kind":"승인","item":"스토어 올리기","note":"ok"}},
       {"kind":"blocked","project":"bare","text":"막힘","task":"t_bbbbbbbb","who":"builder"},
       {"kind":"stale","project":"bare","text":"안 바뀜"}],
      "runs":[]}"""
@@ -36,7 +36,7 @@ class CompanyTest {
         assertEquals(1796254800.0, o.nextWakeAt!!, 0.0); assertEquals("demo", o.nextWakeProject); assertEquals("Max", o.headName)
         val p = o.projects[0]
         assertEquals(listOf("배포 승인 (정우님)", "스토어 올리기"), p.approvals)
-        assertEquals(CompanySent(1796250500.0, "승인", "스토어 올리기", null), p.sent[0])
+        assertEquals(CompanySent("2026-12-03 10:00", "승인", "스토어 올리기", null), p.sent[0])
         assertEquals(listOf(2, 1, 0, 4), listOf(p.ready, p.running, p.blocked, p.doneToday))
         assertEquals(listOf("builder", "reviewer"), o.workers.map { it.name }); assertEquals(1, o.workers[0].running.size)
     }
@@ -98,5 +98,26 @@ class CompanyTest {
     @Test fun approveOtherErrorsThrow() {
         assertEquals(404, assertThrows(HermesException::class.java) { approveResult(404, "{}") }.code)
         assertEquals(500, assertThrows(HermesException::class.java) { approveResult(500, "") }.code)
+    }
+
+    @Test fun numericSentAtIsIgnored() {
+        val o = ok("""{"projects":[{"slug":"a","sent":[{"at":1796250500,"kind":"승인","item":"x"}]}]}""")
+        assertNull(o.projects[0].sent[0].at); assertEquals("x", o.projects[0].sent[0].item)
+    }
+
+    @Test fun overview401IsSessionExpired() {
+        assertEquals(CompanyResult.SessionExpired, companyOverviewResult(401, """{"detail":"Unauthorized"}"""))
+    }
+
+    @Test fun detailMapping() {
+        assertEquals(DetailResult.Ok("# 제목"), companyDetailResult(200, """{"text":"# 제목"}"""))
+        assertEquals(DetailResult.Unavailable, companyDetailResult(200, "<html>spa</html>"))
+        assertEquals(DetailResult.Unavailable, companyDetailResult(200, """{"project":"demo"}"""))
+        assertEquals(DetailResult.Unavailable, companyDetailResult(404, """{"detail":"Not Found"}"""))
+        assertEquals(DetailResult.SessionExpired, companyDetailResult(401, ""))
+    }
+
+    @Test fun approve401IsSessionExpired() {
+        assertEquals(ApproveResult.SessionExpired, approveResult(401, ""))
     }
 }

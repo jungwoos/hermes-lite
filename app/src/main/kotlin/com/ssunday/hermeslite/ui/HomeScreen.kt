@@ -117,7 +117,7 @@ private val RAIL_NAV = 212.dp
 
 /**
  * The list of bots and sessions. It fills the phone's screen when folded and is the narrow left pane when
- * unfolded; [modifier] sets which. One floating bar at the bottom says where you are (Bots, Sessions) and
+ * unfolded; [modifier] sets which and [pane] says so (Company then opens on the right). One floating bar at the bottom says where you are (Bots, Sessions) and
  * what you can do (Search, New chat).
  *
  * As a pane it can be [collapsed] to a rail with [onToggle] (the menu button): the list steps out, and the nav
@@ -125,7 +125,7 @@ private val RAIL_NAV = 212.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, collapsed: Boolean = false, onToggle: (() -> Unit)? = null) {
+fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pane: Boolean = false, collapsed: Boolean = false, onToggle: (() -> Unit)? = null) {
     val p = LocalPalette.current
     val haptic = LocalHapticFeedback.current
     var query by rememberSaveable { mutableStateOf("") }
@@ -155,7 +155,11 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
                     containerColor = p.surfaceMuted, color = p.actionPrimary)
             }) {
             Crossfade(tab, animationSpec = tween(Motion.standard), label = "tab content") { tab ->
-                if (tab == 2 && ui.company != null) CompanyScreen(ui.company, ui.companyMessage, vm, top + Space.s4, bottom) else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top + Space.s4, bottom = bottom)) {
+                if (tab == 2 && ui.company != null) {
+                    // As a pane the right side shows Company; only one CompanyScreen may run its refresh loop.
+                    if (pane) Empty(stringResource(R.string.company_on_right))
+                    else CompanyScreen(ui.company, ui.companyMessage, vm, top + Space.s4, bottom)
+                } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top + Space.s4, bottom = bottom)) {
                     if (tab == 1) {
                         val rows = ui.sessions.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) }
                         if (rows.isEmpty()) item(key = "empty") { Empty(stringResource(R.string.no_sessions)) }

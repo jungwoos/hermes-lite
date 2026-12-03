@@ -27,6 +27,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -53,6 +57,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.R
 import com.ssunday.hermeslite.UiState
+
+/** What the right pane shows when side by side. Settings cover everything; Company needs the plugin's data. */
+internal enum class RightPane { Pick, Chat, Settings, Company }
+
+internal fun rightPane(settings: Boolean, tab: Int, hasCompany: Boolean, chatOpen: Boolean): RightPane = when {
+    settings -> RightPane.Settings
+    tab == 2 && hasCompany -> RightPane.Company
+    chatOpen -> RightPane.Chat
+    else -> RightPane.Pick
+}
 
 private enum class Screen { Restoring, Connect, Home, Chat, Panes, Settings }
 
@@ -93,14 +107,19 @@ fun App(vm: AppViewModel = viewModel()) {
                     Screen.Home -> HomeScreen(ui, vm)
                     Screen.Chat -> ChatScreen(ui, vm)
                     Screen.Panes -> Row(Modifier.fillMaxSize()) {
-                        HomeScreen(ui, vm, Modifier.width(listWidth), collapsed = railed, onToggle = { railed = !railed })
+                        HomeScreen(ui, vm, Modifier.width(listWidth), pane = true, collapsed = railed, onToggle = { railed = !railed })
                         Box(Modifier.fillMaxHeight().width(1.dp).background(LocalPalette.current.borderSubtle))
                         // Only the right pane changes: a chat, settings over it, or the invitation to pick one.
-                        Crossfade(if (ui.settings) 2 else if (ui.open) 1 else 0, Modifier.weight(1f).fillMaxHeight(),
+                        Crossfade(rightPane(ui.settings, ui.tab, ui.company != null, ui.open), Modifier.weight(1f).fillMaxHeight(),
                             animationSpec = tween(Motion.standard), label = "right pane") { showing ->
                             when (showing) {
-                                2 -> SettingsScreen(ui, vm)
-                                1 -> ChatScreen(ui, vm, paneOfTwo = true)
+                                RightPane.Settings -> SettingsScreen(ui, vm)
+                                RightPane.Company -> ui.company?.let {
+                                    CompanyScreen(it, ui.companyMessage, vm,
+                                        WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + Space.s4,
+                                        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + Space.s16)
+                                }
+                                RightPane.Chat -> ChatScreen(ui, vm, paneOfTwo = true)
                                 else -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                                     Wordmark(Type.headline)
                                     Spacer(Modifier.height(Space.s8))

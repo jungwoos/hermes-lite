@@ -56,6 +56,14 @@ object Space {
     val s16 = 16.dp; val s20 = 20.dp; val s24 = 24.dp; val screenInset = 20.dp
 }
 
+/** Fixed measures of the Company screen: breakpoint, columns, org chart strokes (dp values; dashes are on/off lengths). */
+object Dim {
+    val expandMin = 600.dp; val listWidth = 300.dp; val tableCol = 56.dp
+    val badgeInset = 56.dp; val badgeLift = 10.dp; val hairline = 1.dp
+    const val lineThin = 1.5f; const val lineLink = 2f
+    const val bandDashOn = 6f; const val bandDashOff = 4f; const val linkDashOn = 5f; const val linkDashOff = 4f
+}
+
 /** Opacities for tinted fills. */
 object Alpha { const val chip = 0.14f }
 

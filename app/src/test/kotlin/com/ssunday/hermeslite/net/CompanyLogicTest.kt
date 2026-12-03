@@ -5,6 +5,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import org.junit.Test
 
 class CompanyLogicTest {
@@ -90,5 +92,35 @@ class CompanyLogicTest {
 
     @Test fun speechLine() {
         assertEquals("Demo: demo-co, builder working, 2 approvals", coordinatorSpeech(CoordinatorRow("Demo", "demo-co", listOf("builder"), 2), "2 approvals"))
+    }
+}
+
+class CompanyDetailFlowTest {
+    private fun att(p: String, t: String) = CompanyAttention("approval", p, t, null, null, null, "approve")
+
+    @Test fun detailQueryEncodesSpacesKoreanAndAmpersand() {
+        val item = "Ship v2 & 배포 승인 (정우님)"
+        val url = okhttp3.HttpUrl.Builder().scheme("https").host("h").addPathSegments("api/plugins/company/detail")
+            .addQueryParameter("project", "demo").addQueryParameter("item", item).build()
+        assertEquals(item, url.queryParameter("item"))
+        assertEquals(setOf("project", "item"), url.queryParameterNames)
+        assertTrue(!url.toString().contains(" ") && !url.toString().contains("& "))
+    }
+
+    @Test fun detailTextKeptAsReceived() {
+        val md = "## 제목\n- a & b\n"
+        assertEquals(DetailResult.Ok(md), companyDetailResult(200, buildJsonObject { put("text", md) }.toString()))
+    }
+
+    @Test fun approveAnswersMapToFollowUps() {
+        assertEquals(FollowUp.AlreadyHandled, followUp(approveResult(409, "")))
+        assertEquals(FollowUp.Reload, followUp(approveResult(200, """{"ok":true}""")))
+        assertEquals(FollowUp.SignIn, followUp(approveResult(401, "")))
+    }
+
+    @Test fun selectionIsByProjectAndText() {
+        assertTrue(sameItem(att("a", "x"), att("a", "x")))
+        assertTrue(!sameItem(att("a", "x"), att("b", "x")))
+        assertTrue(!sameItem(att("a", "x"), att("a", "y")))
     }
 }

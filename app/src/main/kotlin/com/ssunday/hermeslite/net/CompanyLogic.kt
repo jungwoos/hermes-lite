@@ -26,6 +26,18 @@ fun watch(o: CompanyOverview): List<CompanyAttention> = o.attention.filter { it.
 fun canAct(o: CompanyOverview, a: CompanyAttention): Boolean =
     a.action != null && a.sent == null && o.projects.firstOrNull { it.slug == a.project }?.coordinator != null
 
+/** The same waiting item across refreshes: matched by project and text, as the server has no id. */
+fun sameItem(a: CompanyAttention, b: CompanyAttention) = a.project == b.project && a.text == b.text
+
+/** What to do after an approval answer. */
+enum class FollowUp { Reload, AlreadyHandled, SignIn }
+
+fun followUp(r: ApproveResult): FollowUp = when (r) {
+    is ApproveResult.Done -> FollowUp.Reload
+    ApproveResult.AlreadyHandled -> FollowUp.AlreadyHandled
+    ApproveResult.SessionExpired -> FollowUp.SignIn
+}
+
 data class CompanySummary(val running: Int, val max: Int?, val needsYou: Int, val blocked: Int, val nextWake: String)
 
 fun clock(epochSeconds: Double?, zone: ZoneId = ZoneId.systemDefault()): String =

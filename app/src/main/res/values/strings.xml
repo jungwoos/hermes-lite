@@ -78,6 +78,11 @@
     <string name="running">Running</string>
     <string name="blocked">Blocked</string>
     <string name="next_wake">Next wake</string>
+    <string name="details">Details</string>
+    <string name="details_item">Details %1$s</string>
+    <string name="detail_failed">Couldn\'t load details.</string>
+    <string name="loading">Loading…</string>
+    <string name="retry">Retry</string>
     <string name="approve">Approve</string>
     <string name="done">Done</string>
     <string name="sent_at">Sent %1$s</string>

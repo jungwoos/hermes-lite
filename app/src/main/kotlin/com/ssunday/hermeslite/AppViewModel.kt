@@ -22,7 +22,9 @@ import com.ssunday.hermeslite.chat.UserMsg
 import com.ssunday.hermeslite.chat.reduce
 import com.ssunday.hermeslite.chat.rows
 import com.ssunday.hermeslite.chat.transcript
-import com.ssunday.hermeslite.net.ApproveResult
+import com.ssunday.hermeslite.net.DetailResult
+import com.ssunday.hermeslite.net.FollowUp
+import com.ssunday.hermeslite.net.followUp
 import com.ssunday.hermeslite.net.CompanyAttention
 import com.ssunday.hermeslite.net.CompanyOverview
 import com.ssunday.hermeslite.net.CompanyResult
@@ -300,16 +302,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Loads one item's explanation; an expired session starts a re-login and shows as an error with retry. */
+    suspend fun companyDetail(item: CompanyAttention): DetailResult {
+        val c = client ?: return DetailResult.Unavailable
+        return c.companyDetail(item.project, item.text).also { if (it is DetailResult.SessionExpired) reconnect() }
+    }
+
     /** Sends the user's answer to one waiting item, then reloads; problems show as [UiState.companyMessage]. */
     fun companyApprove(item: CompanyAttention, note: String) {
         val c = client ?: return
         val kind = item.action ?: return
         viewModelScope.launch {
             val problem = try {
-                when (c.companyApprove(item.project, item.text, kind, note.trim())) {
-                    is ApproveResult.Done -> null
-                    ApproveResult.AlreadyHandled -> text(R.string.already_handled)
-                    ApproveResult.SessionExpired -> text(R.string.company_signing_in).also { reconnect() }
+                when (followUp(c.companyApprove(item.project, item.text, kind, note.trim()))) {
+                    FollowUp.Reload -> null
+                    FollowUp.AlreadyHandled -> text(R.string.already_handled)
+                    FollowUp.SignIn -> text(R.string.company_signing_in).also { reconnect() }
                 }
             } catch (e: HermesException) { getApplication<Application>().getString(R.string.company_failed_code, e.code)
             } catch (_: IOException) { text(R.string.company_failed) }

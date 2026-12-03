@@ -4,7 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Matrix
-import android.media.ExifInterface
+import androidx.exifinterface.media.ExifInterface
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.security.keystore.KeyGenParameterSpec
@@ -496,7 +496,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val bytes = (app.contentResolver.openInputStream(a.uri) ?: throw IOException(app.getString(R.string.err_unreadable, a.name))).use {
             // shortcut: a file rides in one socket frame, so it is capped; upgrade to the multipart
             // /api/chat/file-upload route when people need bigger files.
-            val head = it.readNBytes(MAX_FILE_BYTES + 1)
+            val head = it.readUpTo(MAX_FILE_BYTES + 1)
             if (head.size > MAX_FILE_BYTES) throw IOException(app.getString(R.string.err_too_large, a.name))
             head
         }

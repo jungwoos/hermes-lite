@@ -46,5 +46,6 @@ dependencies {
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.46.0")
     implementation("com.squareup.okhttp3:okhttp:5.5.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("androidx.exifinterface:exifinterface:1.4.1")
     testImplementation("junit:junit:4.13.2")
 }

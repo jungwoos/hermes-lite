@@ -19,7 +19,8 @@ object Notifier {
     private const val TURN = "turn"
     private const val DONE = "done"
     private const val DONE_ID = 2
-    private var serviceUp = false
+    internal var serviceUp = false
+        private set
 
     fun channels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -51,6 +52,9 @@ object Notifier {
         }
     }
 
+    /** The system's foreground-service time limit hit: the service is stopping itself, so forget it is up. */
+    internal fun serviceTimedOut() { serviceUp = false }
+
     fun done(ctx: Context, title: String, text: String) {
         if (Build.VERSION.SDK_INT >= 33 && ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ctx.getSystemService(NotificationManager::class.java).notify(DONE_ID, Notification.Builder(ctx, DONE)
@@ -79,5 +83,16 @@ class TurnService : Service() {
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    // dataSync services get a time limit (Android 15+); not stopping on it crashes the app. The turn itself goes on.
+    override fun onTimeout(startId: Int) = giveUp()
+
+    override fun onTimeout(startId: Int, fgsType: Int) = giveUp()
+
+    private fun giveUp() {
+        Notifier.serviceTimedOut()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 }

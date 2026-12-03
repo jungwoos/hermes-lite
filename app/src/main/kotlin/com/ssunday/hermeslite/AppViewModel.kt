@@ -26,6 +26,7 @@ import com.ssunday.hermeslite.net.ApproveResult
 import com.ssunday.hermeslite.net.CompanyAttention
 import com.ssunday.hermeslite.net.CompanyOverview
 import com.ssunday.hermeslite.net.CompanyResult
+import com.ssunday.hermeslite.net.nextCompany
 import com.ssunday.hermeslite.net.Frame
 import com.ssunday.hermeslite.net.HermesClient
 import com.ssunday.hermeslite.net.HermesException
@@ -295,7 +296,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = c.companyOverview()
             if (c !== client) return@launch
-            _ui.update { it.copy(company = (result as? CompanyResult.Ok)?.overview) }
+            _ui.update { it.copy(company = nextCompany(it.company, result)) }
         }
     }
 

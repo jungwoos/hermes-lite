@@ -56,6 +56,9 @@ object Space {
     val s16 = 16.dp; val s20 = 20.dp; val s24 = 24.dp; val screenInset = 20.dp
 }
 
+/** Opacities for tinted fills. */
+object Alpha { const val chip = 0.14f }
+
 object Radius { val xs = 4.dp; val sm = 10.dp; val md = 14.dp; val lg = 20.dp }
 
 /** Durations in ms. Quick: a control changing state. Standard: something entering. Slow: a screen. */

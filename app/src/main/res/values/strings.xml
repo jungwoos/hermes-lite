@@ -90,4 +90,15 @@
     <string name="company_failed">Couldn\'t send. Check your network.</string>
     <string name="company_failed_code">Couldn\'t send (%1$d).</string>
     <string name="company_signing_in">Session expired. Signing in again…</string>
+    <string name="shared_workers">Shared workers · max %1$d</string>
+    <string name="shared_workers_plain">Shared workers</string>
+    <plurals name="approvals_badge">
+        <item quantity="one">%1$d approval</item>
+        <item quantity="other">%1$d approvals</item>
+    </plurals>
+    <string name="projects">Projects</string>
+    <string name="col_queue">Queue</string>
+    <string name="col_run">Run</string>
+    <string name="col_blocked">Blocked</string>
+    <string name="col_done">Done</string>
 </resources>

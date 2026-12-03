@@ -1,5 +1,7 @@
 package com.ssunday.hermeslite.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.selectable
 import android.content.Intent
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -101,7 +103,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
                             listOf(R.string.size_small, R.string.size_default, R.string.size_big).forEachIndexed { i, label ->
                                 val on = ui.chatSize == i
                                 Text(stringResource(label), Modifier.clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
-                                    .clickable { vm.setChatSize(i) }.padding(horizontal = Space.s12, vertical = Space.s8),
+                                    .selectable(on, role = Role.RadioButton) { vm.setChatSize(i) }.padding(horizontal = Space.s12, vertical = Space.s8),
                                     style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
                             }
                         }

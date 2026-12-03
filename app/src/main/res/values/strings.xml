@@ -107,4 +107,6 @@
     <string name="col_run">Run</string>
     <string name="col_blocked">Blocked</string>
     <string name="col_done">Done</string>
+    <string name="expanded">Expanded</string>
+    <string name="collapsed">Collapsed</string>
 </resources>

@@ -34,6 +34,8 @@ import com.ssunday.hermeslite.net.HermesClient
 import com.ssunday.hermeslite.net.HermesException
 import com.ssunday.hermeslite.net.str
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -162,6 +164,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Whether the activity is on screen; a turn that ends unseen is announced with a notification. */
     var visible = false
+        set(value) {
+            field = value
+            if (!value) retryJob?.cancel()
+            else if (_ui.value.lost && !_ui.value.busy) scheduleRetry()
+        }
+
+    private var retryJob: Job? = null
+    private var attempts = 0
+
+    /** One backoff retry while the app is visible and the connection is lost; never two at once. */
+    private fun scheduleRetry() {
+        if (!visible || attempts >= MAX_RETRIES || retryJob?.isActive == true) return
+        val wait = retryDelay(attempts)
+        retryJob = viewModelScope.launch {
+            delay(wait)
+            attempts++
+            if (visible && _ui.value.connected && !_ui.value.busy) reconnect(auto = true)
+        }
+    }
 
     init {
         reconnect()
@@ -192,7 +213,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Signs in again with the saved password, if there is one. */
-    fun reconnect() {
+    fun reconnect(auto: Boolean = false) {
+        if (!auto) { attempts = 0; retryJob?.cancel() }
         val pass = prefs.getString("pass", null)?.let(Vault::open) ?: return
         if (_ui.value.url.isEmpty()) return
         if (!_ui.value.connected) _ui.update { it.copy(restoring = true) }
@@ -213,14 +235,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 next.connect()
             } catch (e: Exception) {
                 next.close()
+                val fatal = isFatal(e)
                 val message = when {
                     e is HermesException && e.code == 401 -> text(R.string.err_sign_in)
                     e is HermesException && e.code == -1 -> text(R.string.err_not_hermes)
-                    e is IOException -> text(R.string.err_unreachable)
-                    else -> e.message ?: text(R.string.err_unreachable)
+                    else -> text(R.string.err_unreachable)
                 }
-                // A reconnect that cannot reach the host yet keeps the screen and its Reconnect button; only a refusal signs out.
-                _ui.update { it.copy(busy = false, connected = it.connected && e is IOException, restoring = false, error = message) }
+                // A reconnect that cannot reach the host yet keeps the screen and retries; only a refusal signs out.
+                _ui.update { it.copy(busy = false, connected = it.connected && !fatal, lost = it.lost || (it.connected && !fatal), restoring = false, error = message) }
+                if (fatal) retryJob?.cancel() else if (_ui.value.connected) scheduleRetry()
                 return@launch
             }
             prefs.edit().putString("url", url).putString("user", user).putString("pass", Vault.seal(pass)).apply()
@@ -228,6 +251,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             client = next
             sessionId = null
             val resumeId = storedId?.takeIf { _ui.value.open }
+            attempts = 0
             _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
             refresh()
             // The chat that was open when the socket dropped picks up where the host now is.
@@ -240,7 +264,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 Log.w("HermesLite", "socket ended", e)
             }
-            if (client === next) _ui.update { it.copy(lost = true, chat = it.chat.copy(running = false, ask = null)) }
+            if (client === next) {
+                _ui.update { it.copy(lost = true, chat = it.chat.copy(running = false, ask = null)) }
+                scheduleRetry()
+            }
         }
     }
 

@@ -122,6 +122,10 @@ class HermesClient(baseUrl: String) {
                 }
             }
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = fail(t)
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(code, reason)
+                fail(HermesException(code, "socket closed: $reason"))
+            }
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) =
                 fail(HermesException(code, "socket closed: $reason"))
             private fun fail(t: Throwable) {

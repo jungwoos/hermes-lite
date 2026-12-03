@@ -131,6 +131,8 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var deleting by remember { mutableStateOf<SessionRow?>(null) }
+    // The Company tab exists only while the server has the plugin; without it a stale choice falls back to Bots.
+    val tab = if (ui.company == null && ui.tab == 2) 0 else ui.tab
     BackHandler(searching) { searching = false; query = "" }
     // The row to mark as open. While settings cover the chat, the gear is what is lit, not a row.
     val marked = ui.openKey.takeUnless { ui.settings }
@@ -152,8 +154,8 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
                 PullToRefreshDefaults.Indicator(pull, ui.refreshing, Modifier.align(Alignment.TopCenter).padding(top = top),
                     containerColor = p.surfaceMuted, color = p.actionPrimary)
             }) {
-            Crossfade(ui.tab, animationSpec = tween(Motion.standard), label = "tab content") { tab ->
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top + Space.s4, bottom = bottom)) {
+            Crossfade(tab, animationSpec = tween(Motion.standard), label = "tab content") { tab ->
+                if (tab == 2 && ui.company != null) CompanyScreen(ui.company, ui.companyMessage, vm, top + Space.s4, bottom) else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top + Space.s4, bottom = bottom)) {
                     if (tab == 1) {
                         val rows = ui.sessions.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) }
                         if (rows.isEmpty()) item(key = "empty") { Empty(stringResource(R.string.no_sessions)) }
@@ -210,7 +212,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
         }
 
         // In the rail the bots stay within reach as a column of their avatars; a tap opens that bot's chat.
-        if (collapsed && ui.tab == 0) LazyColumn(Modifier.fillMaxSize().alpha(1f - listAlpha), horizontalAlignment = Alignment.CenterHorizontally,
+        if (collapsed && tab == 0) LazyColumn(Modifier.fillMaxSize().alpha(1f - listAlpha), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Space.s8),
             contentPadding = PaddingValues(top = status + Space.s8 + 96.dp + Space.s8, bottom = nav + Space.s12 + RAIL_NAV + Space.s16)) {
             items(ui.bots, key = { it.name }) { bot ->
@@ -279,8 +281,9 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, col
                 }
             } else TurningBar(turn, Modifier.floating(RoundedCornerShape(28.dp)).padding(6.dp)) {
                 // In the rail there is no list to switch, so a tab or search first opens the pane.
-                NavTab(R.drawable.ic_robot, stringResource(R.string.bots), ui.tab == 0, labelled && !collapsed) { vm.setTab(0); open() }
-                NavTab(R.drawable.ic_chats, stringResource(R.string.sessions), ui.tab == 1, labelled && !collapsed) { vm.setTab(1); open() }
+                NavTab(R.drawable.ic_robot, stringResource(R.string.bots), tab == 0, labelled && !collapsed) { vm.setTab(0); open() }
+                NavTab(R.drawable.ic_chats, stringResource(R.string.sessions), tab == 1, labelled && !collapsed) { vm.setTab(1); open() }
+                if (ui.company != null) NavTab(R.drawable.ic_tree, stringResource(R.string.company), tab == 2, labelled && !collapsed) { vm.setTab(2); open() }
                 // A rule between the places and the actions; it turns with the bar.
                 Box(Modifier.padding(2.dp).size(width = lerp(1.dp, 20.dp, turn), height = lerp(20.dp, 1.dp, turn)).background(p.borderSubtle))
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.search)) { open(); searching = true },

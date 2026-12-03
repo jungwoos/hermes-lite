@@ -45,6 +45,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.unit.sp
 import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.R
@@ -99,12 +100,13 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
                         Text(stringResource(R.string.text_size), Modifier.weight(1f), style = Type.body)
                         // Three sizes, picked in place; the chat follows at once.
-                        Row(Modifier.clip(CircleShape).background(p.surfaceMuted).padding(3.dp)) {
+                        Row(Modifier.clip(CircleShape).background(p.surfaceMuted)) {
                             listOf(R.string.size_small, R.string.size_default, R.string.size_big).forEachIndexed { i, label ->
                                 val on = ui.chatSize == i
-                                Text(stringResource(label), Modifier.clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
-                                    .selectable(on, role = Role.RadioButton) { vm.setChatSize(i) }.padding(horizontal = Space.s12, vertical = Space.s8),
-                                    style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
+                                Box(Modifier.heightIn(min = Touch.min).clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
+                                    .selectable(on, role = Role.RadioButton) { vm.setChatSize(i) }.padding(horizontal = Space.s12), contentAlignment = Alignment.Center) {
+                                    Text(stringResource(label), style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
+                                }
                             }
                         }
                     }

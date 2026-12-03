@@ -83,6 +83,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.lerp
 import androidx.compose.ui.util.lerp
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.R
 import com.ssunday.hermeslite.SessionRow
@@ -248,7 +250,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                 Modifier.clip(CircleShape).background(if (ui.settings) p.surfaceMuted else Color.Transparent)) {
                 Icon(painterResource(R.drawable.ic_gear), stringResource(R.string.settings), tint = p.textPrimary)
             }
-        } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(p.surfaceBase).padding(top = status).height(BAR)
+        } else Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().background(p.surfaceBase).padding(top = status).heightIn(min = BAR)
             .padding(start = if (onToggle != null) Space.s8 else Space.screenInset, end = Space.s8), verticalAlignment = Alignment.CenterVertically) {
             if (onToggle != null) {
                 IconButton(onClick = onToggle) { Icon(painterResource(R.drawable.ic_sidebar), stringResource(R.string.collapse), tint = p.textPrimary) }
@@ -277,14 +279,14 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
             val turn by animateFloatAsState(if (collapsed) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), label = "nav turn")
             val open = { if (collapsed) onToggle?.invoke() }
             if (searching && !collapsed) Row(Modifier.floating().animateContentSize(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow))
-                .height(NAV).fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                .heightIn(min = NAV).fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_search), null, Modifier.padding(start = Space.s12).size(20.dp), tint = p.textSecondary)
                 Box(Modifier.weight(1f).padding(horizontal = Space.s12)) {
                     if (query.isEmpty()) Text(stringResource(R.string.search), color = p.textSecondary, style = Type.body)
                     BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
                         textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
                 }
-                IconButton(onClick = { searching = false; query = "" }, Modifier.size(44.dp)) {
+                IconButton(onClick = { searching = false; query = "" }) {
                     Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close), Modifier.size(20.dp), tint = p.textSecondary)
                 }
             } else TurningBar(turn, Modifier.floating(RoundedCornerShape(28.dp)).padding(6.dp)) {
@@ -296,9 +298,9 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                 Box(Modifier.padding(2.dp).size(width = lerp(1.dp, 20.dp, turn), height = lerp(20.dp, 1.dp, turn)).background(p.borderSubtle))
                 val searchLabel = stringResource(R.string.search)
                 val newChatLabel = stringResource(R.string.new_chat)
-                Box(Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = searchLabel }.clickable(role = Role.Button, onClickLabel = searchLabel) { open(); searching = true },
+                Box(Modifier.minimumInteractiveComponentSize().size(44.dp).clip(CircleShape).semantics { contentDescription = searchLabel }.clickable(role = Role.Button, onClickLabel = searchLabel) { open(); searching = true },
                     contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), tint = p.textPrimary) }
-                Box(Modifier.size(44.dp).clip(CircleShape).background(p.surfaceMuted).semantics { contentDescription = newChatLabel }.clickable(role = Role.Button, onClickLabel = newChatLabel) {
+                Box(Modifier.minimumInteractiveComponentSize().size(44.dp).clip(CircleShape).background(p.surfaceMuted).semantics { contentDescription = newChatLabel }.clickable(role = Role.Button, onClickLabel = newChatLabel) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.newChat()
                 }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(22.dp), tint = p.textPrimary) }
             }
@@ -346,7 +348,7 @@ private fun NavTab(icon: Int, label: String, selected: Boolean, labelled: Boolea
     val p = LocalPalette.current
     val fill by animateColorAsState(if (selected) p.actionPrimary else Color.Transparent, tween(Motion.standard), label = "nav fill")
     val tint by animateColorAsState(if (selected) p.textOnAction else p.textSecondary, tween(Motion.standard), label = "nav tint")
-    Row(Modifier.height(44.dp).clip(CircleShape).background(fill).selectable(selected, role = Role.Tab, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = 11.dp),
+    Row(Modifier.minimumInteractiveComponentSize().heightIn(min = 44.dp).clip(CircleShape).background(fill).selectable(selected, role = Role.Tab, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
         AnimatedVisibility(selected && labelled, enter = expandHorizontally(tween(Motion.standard)) + fadeIn(tween(Motion.standard)),

@@ -56,6 +56,8 @@ data class CompanyOverview(
 sealed interface CompanyResult {
     data class Ok(val overview: CompanyOverview) : CompanyResult
     data object Unavailable : CompanyResult
+    /** The request itself failed (network): the plugin may well be there, so keep what was shown. */
+    data object Failed : CompanyResult
     /** HTTP 401: the login session expired; the caller should re-login. */
     data object SessionExpired : CompanyResult
 }

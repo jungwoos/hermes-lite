@@ -63,4 +63,32 @@ class CompanyLogicTest {
     }
 
     @Test fun sentClockTakesTime() { assertEquals("10:05", sentClock("2026-12-03 10:05")); assertEquals("", sentClock(null)) }
+
+    @Test fun refreshKeepsLastOverviewOnTransientFailure() {
+        val last = o()
+        assertEquals(last, nextCompany(last, CompanyResult.Failed))
+        assertEquals(last, nextCompany(last, CompanyResult.SessionExpired))
+        assertNull(nextCompany(last, CompanyResult.Unavailable))
+        assertEquals(last, nextCompany(null, CompanyResult.Ok(last)))
+    }
+
+    @Test fun orgLayoutNodesAndLinks() {
+        val l = orgLayout(o(), 400f, "Shared")
+        // owner, head, 1 coordinator (solo has none), band, 2 workers
+        assertEquals(6, l.nodes.size)
+        assertEquals(listOf("owner" to "head", "head" to "co:demo"), l.edges)
+        assertEquals(listOf("worker:builder" to "co:demo"), l.runLinks)
+        assertTrue(l.nodes.all { it.x >= 0f && it.x + it.w <= 400f })
+        assertTrue(l.nodes.all { it.y + it.h <= l.height })
+    }
+
+    @Test fun orgLayoutWrapsNarrow() {
+        val wide = orgLayout(o(), 800f, "S"); val narrow = orgLayout(o(), 130f, "S")
+        assertEquals(wide.nodes.size, narrow.nodes.size)
+        assertTrue(narrow.height > wide.height)
+    }
+
+    @Test fun speechLine() {
+        assertEquals("Demo: demo-co, builder working, 2 approvals", coordinatorSpeech(CoordinatorRow("Demo", "demo-co", listOf("builder"), 2), "2 approvals"))
+    }
 }

@@ -9,6 +9,13 @@ import java.time.format.DateTimeFormatter
 /** The tab exists only when the server answered the overview; anything else means "no company plugin here". */
 fun showCompanyTab(result: CompanyResult?): Boolean = result is CompanyResult.Ok
 
+/** The overview to keep after a refresh: a transient failure or expired session keeps [last]; only "not there" (Unavailable) hides the tab. */
+fun nextCompany(last: CompanyOverview?, result: CompanyResult): CompanyOverview? = when (result) {
+    is CompanyResult.Ok -> result.overview
+    CompanyResult.Unavailable -> null
+    CompanyResult.Failed, CompanyResult.SessionExpired -> last
+}
+
 /** Items waiting on the user, in server order. Empty when the server turned approvals off. */
 fun needsYou(o: CompanyOverview): List<CompanyAttention> = if (o.approvalsEnabled) o.attention.filter { it.action != null } else emptyList()
 

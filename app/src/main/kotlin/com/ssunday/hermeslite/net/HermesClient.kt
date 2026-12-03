@@ -172,7 +172,7 @@ class HermesClient(baseUrl: String) {
 
     /** [CompanyResult.Unavailable] when the server has no company plugin (404, error, or not the expected JSON); [CompanyResult.SessionExpired] on 401. */
     suspend fun companyOverview(): CompanyResult {
-        val (code, text) = try { send("GET", "api/plugins/company/overview") } catch (_: java.io.IOException) { return CompanyResult.Unavailable }
+        val (code, text) = try { send("GET", "api/plugins/company/overview") } catch (_: java.io.IOException) { return CompanyResult.Failed }
         return companyOverviewResult(code, text)
     }
 

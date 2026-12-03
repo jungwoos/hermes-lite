@@ -144,7 +144,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
 
     BoxWithConstraints(modifier.fillMaxSize().background(p.surfaceBase)) {
         // A pane this narrow has no room to name the selected tab; the filled circle says it alone.
-        val labelled = maxWidth >= 280.dp
+        val labelled = maxWidth >= 340.dp
         // Pulling the list down reloads both tabs; the indicator follows the finger, then spins until the host answers.
         val pull = rememberPullToRefreshState()
         val listAlpha by animateFloatAsState(if (collapsed) 0f else 1f, tween(Motion.quick), label = "list alpha")
@@ -157,7 +157,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
             Crossfade(tab, animationSpec = tween(Motion.standard), label = "tab content") { tab ->
                 if (tab == 2 && ui.company != null) {
                     // As a pane the right side shows Company; only one CompanyScreen may run its refresh loop.
-                    if (pane) Empty(stringResource(R.string.company_on_right))
+                    if (pane) Box(Modifier.fillMaxSize().padding(top = top)) { Empty(stringResource(R.string.company_on_right)) }
                     else CompanyScreen(ui.company, ui.companyMessage, vm, top + Space.s4, bottom)
                 } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top + Space.s4, bottom = bottom)) {
                     if (tab == 1) {

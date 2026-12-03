@@ -185,7 +185,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun text(id: Int) = getApplication<Application>().getString(id)
     private fun chat(change: ChatState.() -> ChatState) = _ui.update { it.copy(chat = it.chat.change()) }
-    private fun fail(e: Exception) = chat { copy(items = items + Notice(e.message ?: text(R.string.err_unreachable)), running = false) }
+    /** [mine] is the opened generation the failing call started under; a late failure from another chat is dropped. */
+    private fun fail(e: Exception, mine: Int = opened) {
+        if (!sameChat(mine, opened)) return
+        chat { copy(items = items + Notice(e.message ?: text(R.string.err_unreachable)), running = false) }
+    }
 
     /** Signs in again with the saved password, if there is one. */
     fun reconnect() {
@@ -506,14 +510,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun send(message: String) {
         val c = client ?: return
         val files = _ui.value.pending
+        val mine = opened
         _ui.update { it.copy(pending = emptyList(), chat = it.chat.copy(items = it.chat.items + UserMsg(message, files.map { f -> f.name }), running = true)) }
         viewModelScope.launch {
             try {
                 val sid = sessionId ?: (c.call("session.create", buildJsonObject { put("profile", profile); put("source", "gui") }) as JsonObject).let {
-                    storedId = it["stored_session_id"].str()
-                    it["session_id"].str()!!.also { id -> sessionId = id }
+                    // Another chat may be open by now: its ids are not ours to overwrite.
+                    if (sameChat(mine, opened)) storedId = it["stored_session_id"].str()
+                    it["session_id"].str()!!.also { id -> if (sameChat(mine, opened)) sessionId = id }
                 }
-                _ui.update { it.copy(attached = true) }
+                if (sameChat(mine, opened)) _ui.update { it.copy(attached = true) }
                 // Images queue on the session for the next turn; other files come back as an @file: ref for the prompt.
                 val refs = files.mapNotNull { f ->
                     if (f.mime.startsWith("image/")) {
@@ -527,7 +533,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 c.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", (refs + message).filter { it.isNotBlank() }.joinToString("\n")) })
             } catch (e: Exception) {
-                fail(e)
+                fail(e, mine)
             }
         }
     }
@@ -546,11 +552,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun rename(title: String) {
         val c = client ?: return
         val sid = sessionId ?: return
+        val mine = opened
         viewModelScope.launch {
             try {
                 c.call("session.title", buildJsonObject { put("session_id", sid); put("title", title) })
-                chat { copy(title = title) }
-            } catch (e: Exception) { fail(e) }
+                if (sameChat(mine, opened)) chat { copy(title = title) }
+            } catch (e: Exception) { fail(e, mine) }
         }
     }
 
@@ -582,3 +589,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         const val MAX_FILE_BYTES = 8 * 1024 * 1024
     }
 }
+
+/** True when an async reply still belongs to the chat that is open: same opened generation. */
+internal fun sameChat(mine: Int, current: Int) = mine == current

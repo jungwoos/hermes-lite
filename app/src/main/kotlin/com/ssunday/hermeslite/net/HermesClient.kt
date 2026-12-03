@@ -182,7 +182,7 @@ class HermesClient(baseUrl: String) {
         return companyDetailResult(code, text)
     }
 
-    /** [kind] is "승인" or "했어요". */
+    /** [kind] is "approve" or "done" (the attention item's `action`). */
     suspend fun companyApprove(project: String, item: String, kind: String, note: String = ""): ApproveResult {
         val body = buildJsonObject { put("project", project); put("item", item); put("kind", kind); put("note", note) }
         val (code, text) = send("POST", "api/plugins/company/approve", body)

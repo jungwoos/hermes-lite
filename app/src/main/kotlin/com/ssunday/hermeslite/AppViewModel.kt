@@ -22,6 +22,10 @@ import com.ssunday.hermeslite.chat.UserMsg
 import com.ssunday.hermeslite.chat.reduce
 import com.ssunday.hermeslite.chat.rows
 import com.ssunday.hermeslite.chat.transcript
+import com.ssunday.hermeslite.net.ApproveResult
+import com.ssunday.hermeslite.net.CompanyAttention
+import com.ssunday.hermeslite.net.CompanyOverview
+import com.ssunday.hermeslite.net.CompanyResult
 import com.ssunday.hermeslite.net.Frame
 import com.ssunday.hermeslite.net.HermesClient
 import com.ssunday.hermeslite.net.HermesException
@@ -77,7 +81,12 @@ data class UiState(
     val refreshing: Boolean = false,
     val hasEarlier: Boolean = false,
     val loadingEarlier: Boolean = false,
+    /** 0 Bots, 1 Sessions, 2 Company (only while [company] is set). */
     val tab: Int = 0,
+    /** The company plugin's overview; null when the server has none, which hides the Company tab. */
+    val company: CompanyOverview? = null,
+    /** The last approval's problem, shown above the Company screen until the next one. */
+    val companyMessage: String? = null,
     val sessions: List<SessionRow> = emptyList(),
     val bots: List<Bot> = emptyList(),
     /** Files picked or shared in, waiting to go out with the next message. */
@@ -276,6 +285,35 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }.awaitAll().flatten().sortedByDescending { it.startedAt }
             _ui.update { it.copy(sessions = sessions, refreshing = false) }
+        }
+        loadCompany()
+    }
+
+    /** Reads the company overview; anything but a good answer hides the tab. */
+    fun loadCompany() {
+        val c = client ?: return
+        viewModelScope.launch {
+            val result = c.companyOverview()
+            if (c !== client) return@launch
+            _ui.update { it.copy(company = (result as? CompanyResult.Ok)?.overview) }
+        }
+    }
+
+    /** Sends the user's answer to one waiting item, then reloads; problems show as [UiState.companyMessage]. */
+    fun companyApprove(item: CompanyAttention, note: String) {
+        val c = client ?: return
+        val kind = item.action ?: return
+        viewModelScope.launch {
+            val problem = try {
+                when (c.companyApprove(item.project, item.text, kind, note.trim())) {
+                    is ApproveResult.Done -> null
+                    ApproveResult.AlreadyHandled -> text(R.string.already_handled)
+                    ApproveResult.SessionExpired -> text(R.string.company_signing_in).also { reconnect() }
+                }
+            } catch (e: HermesException) { getApplication<Application>().getString(R.string.company_failed_code, e.code)
+            } catch (_: IOException) { text(R.string.company_failed) }
+            _ui.update { it.copy(companyMessage = problem) }
+            if (problem == null || problem == text(R.string.already_handled)) loadCompany()
         }
     }
 

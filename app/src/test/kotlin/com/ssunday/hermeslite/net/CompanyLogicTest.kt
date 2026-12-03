@@ -1,0 +1,66 @@
+package com.ssunday.hermeslite.net
+
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CompanyLogicTest {
+    private val json = """
+    {"now":1,"owner":{"label":"Jungwoo"},"features":{"approvals":true},"head":{"name":"Max"},
+     "slots":{"max":3,"running":[{"id":"t1","assignee":"builder","project":"demo"}]},
+     "next_wake":[0,"demo"],
+     "projects":[{"slug":"demo","name":"Demo","coordinator":"demo-co","counts":{}},{"slug":"solo","name":"Solo","coordinator":null,"counts":{}}],
+     "workers":[{"name":"builder","running":[{"id":"t1","project":"demo"}]},{"name":"idle","running":[]}],
+     "attention":[
+      {"kind":"approval","project":"demo","text":"Ship it","action":"approve"},
+      {"kind":"approval","project":"demo","text":"Do thing (me)","action":"done"},
+      {"kind":"approval","project":"demo","text":"Sent one","action":"approve","sent":{"at":"2026-12-03 10:05","kind":"approve"}},
+      {"kind":"approval","project":"solo","text":"No coordinator","action":"approve"},
+      {"kind":"blocked","project":"demo","text":"Stuck"},
+      {"kind":"stale","project":"demo","text":"Old","action":"bogus"}]}"""
+    private fun o(s: String = json) = (companyOverviewResult(200, s) as CompanyResult.Ok).overview
+
+    @Test fun parsesOwnerFeaturesAndAction() {
+        val x = o()
+        assertEquals("Jungwoo", x.ownerLabel); assertTrue(x.approvalsEnabled)
+        assertEquals(listOf("approve", "done", "approve", "approve", null, null), x.attention.map { it.action })
+    }
+
+    @Test fun featuresMissingMeansApprovalsOn() {
+        assertTrue(o("""{"projects":[]}""").approvalsEnabled); assertNull(o("""{"projects":[]}""").ownerLabel)
+        assertFalse(o("""{"projects":[],"features":{"approvals":false}}""").approvalsEnabled)
+    }
+
+    @Test fun tabShownOnlyWhenOk() {
+        assertTrue(showCompanyTab(CompanyResult.Ok(o())))
+        assertFalse(showCompanyTab(CompanyResult.Unavailable)); assertFalse(showCompanyTab(CompanyResult.SessionExpired)); assertFalse(showCompanyTab(null))
+    }
+
+    @Test fun splitsNeedsYouAndWatch() {
+        assertEquals(4, needsYou(o()).size); assertEquals(listOf("Stuck", "Old"), watch(o()).map { it.text })
+        val off = o(json.replace("\"approvals\":true", "\"approvals\":false"))
+        assertTrue(needsYou(off).isEmpty())
+    }
+
+    @Test fun buttonNeedsActionNoSentAndCoordinator() {
+        val x = o(); val a = x.attention
+        assertTrue(canAct(x, a[0])); assertTrue(canAct(x, a[1]))
+        assertFalse(canAct(x, a[2])); assertFalse(canAct(x, a[3])); assertFalse(canAct(x, a[4]))
+    }
+
+    @Test fun summaryCounts() {
+        val s = summarize(o(), ZoneId.of("UTC"))
+        assertEquals(CompanySummary(1, 3, 4, 1, "00:00"), s)
+        assertEquals("—", summarize(o(json.replace("\"next_wake\":[0,\"demo\"],", "")), ZoneId.of("UTC")).nextWake)
+        assertNull(summarize(o(json.replace("\"max\":3", "\"max\":null"))).max)
+    }
+
+    @Test fun teamRowsSkipProjectsWithoutCoordinator() {
+        assertEquals(listOf(CoordinatorRow("Demo", "demo-co", listOf("builder"), 2)), team(o()))
+    }
+
+    @Test fun sentClockTakesTime() { assertEquals("10:05", sentClock("2026-12-03 10:05")); assertEquals("", sentClock(null)) }
+}

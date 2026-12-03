@@ -71,4 +71,23 @@
     <string name="size_small">Small</string>
     <string name="size_default">Default</string>
     <string name="size_big">Big</string>
+    <string name="company">Company</string>
+    <string name="needs_you">Needs you</string>
+    <string name="watch">Watch</string>
+    <string name="team">Team</string>
+    <string name="running">Running</string>
+    <string name="blocked">Blocked</string>
+    <string name="next_wake">Next wake</string>
+    <string name="approve">Approve</string>
+    <string name="done">Done</string>
+    <string name="sent_at">Sent %1$s</string>
+    <string name="approve_item">Approve %1$s</string>
+    <string name="done_item">Done: %1$s</string>
+    <string name="approvals_waiting">Approvals %1$d</string>
+    <string name="team_hint">Unfold for the org chart</string>
+    <string name="note_hint">Note (optional)</string>
+    <string name="already_handled">Already handled</string>
+    <string name="company_failed">Couldn\'t send. Check your network.</string>
+    <string name="company_failed_code">Couldn\'t send (%1$d).</string>
+    <string name="company_signing_in">Session expired. Signing in again…</string>
 </resources>

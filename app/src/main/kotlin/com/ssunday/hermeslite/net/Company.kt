@@ -33,6 +33,8 @@ data class CompanyWorker(val name: String, val running: List<CompanyRunning>)
 data class CompanyAttention(
     val kind: String, val project: String, val text: String,
     val sent: CompanySent?, val task: String?, val who: String?,
+    /** "approve" or "done" for an item waiting on the user (the button to show); null for a plain watch item. */
+    val action: String? = null,
 )
 
 data class CompanyOverview(
@@ -45,6 +47,9 @@ data class CompanyOverview(
     val projects: List<CompanyProject>,
     val workers: List<CompanyWorker>,
     val attention: List<CompanyAttention>,
+    val ownerLabel: String? = null,
+    /** `features.approvals`; a server that doesn't say has approvals. */
+    val approvalsEnabled: Boolean = true,
 )
 
 /** Outcome of loading the overview. Anything but [Ok] means "no company plugin here": hide the tab. */
@@ -121,8 +126,11 @@ fun parseCompanyOverview(o: JsonObject): CompanyOverview {
             CompanyAttention(
                 a["kind"].str() ?: return@mapNotNull null, a["project"].str().orEmpty(), a["text"].str().orEmpty(),
                 sent(a["sent"]), a["task"].str(), a["who"].str(),
+                a["action"].text()?.takeIf { it == "approve" || it == "done" },
             )
         },
+        ownerLabel = o["owner"].obj()?.get("label").str(),
+        approvalsEnabled = (o["features"].obj()?.get("approvals") as? JsonPrimitive)?.booleanOrNull ?: true,
     )
 }
 

@@ -1,5 +1,9 @@
 package com.ssunday.hermeslite.ui
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -168,7 +172,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                             val on = marked == row.profile + "/" + row.id
                             Column(Modifier.animateItem().fillMaxWidth().padding(horizontal = Space.s8).clip(RoundedCornerShape(Radius.md))
                                 .background(if (on) p.surfaceMuted else Color.Transparent)
-                                .combinedClickable(onClick = { vm.openSession(row) }, onLongClick = {
+                                .combinedClickable(onLongClickLabel = stringResource(R.string.delete), onClick = { vm.openSession(row) }, onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress); deleting = row
                                 }).padding(horizontal = Space.s12, vertical = Space.s12)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -224,7 +228,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                 val on = bot.chatId != null && marked == bot.name + "/" + bot.chatId
                 // The open bot wears a ring, since there is no row to tint here.
                 Box(Modifier.size(52.dp).clip(CircleShape).border(2.dp, if (on) p.actionPrimary else Color.Transparent, CircleShape)
-                    .clickable(onClickLabel = bot.label) { vm.openBot(bot) }, contentAlignment = Alignment.Center) {
+                    .semantics { contentDescription = bot.label }.clickable(role = Role.Button, onClickLabel = bot.label) { vm.openBot(bot) }, contentAlignment = Alignment.Center) {
                     Box(Modifier.size(44.dp).clip(CircleShape).background(hue.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
                         Text(bot.label.take(1).uppercase(), style = Type.bodyStrong, color = hue)
                     }
@@ -290,9 +294,11 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                 if (ui.company != null) NavTab(R.drawable.ic_tree, stringResource(R.string.company), tab == 2, labelled && !collapsed) { vm.setTab(2); open() }
                 // A rule between the places and the actions; it turns with the bar.
                 Box(Modifier.padding(2.dp).size(width = lerp(1.dp, 20.dp, turn), height = lerp(20.dp, 1.dp, turn)).background(p.borderSubtle))
-                Box(Modifier.size(44.dp).clip(CircleShape).clickable(onClickLabel = stringResource(R.string.search)) { open(); searching = true },
+                val searchLabel = stringResource(R.string.search)
+                val newChatLabel = stringResource(R.string.new_chat)
+                Box(Modifier.size(44.dp).clip(CircleShape).semantics { contentDescription = searchLabel }.clickable(role = Role.Button, onClickLabel = searchLabel) { open(); searching = true },
                     contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), tint = p.textPrimary) }
-                Box(Modifier.size(44.dp).clip(CircleShape).background(p.surfaceMuted).clickable(onClickLabel = stringResource(R.string.new_chat)) {
+                Box(Modifier.size(44.dp).clip(CircleShape).background(p.surfaceMuted).semantics { contentDescription = newChatLabel }.clickable(role = Role.Button, onClickLabel = newChatLabel) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.newChat()
                 }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(22.dp), tint = p.textPrimary) }
             }
@@ -340,7 +346,7 @@ private fun NavTab(icon: Int, label: String, selected: Boolean, labelled: Boolea
     val p = LocalPalette.current
     val fill by animateColorAsState(if (selected) p.actionPrimary else Color.Transparent, tween(Motion.standard), label = "nav fill")
     val tint by animateColorAsState(if (selected) p.textOnAction else p.textSecondary, tween(Motion.standard), label = "nav tint")
-    Row(Modifier.height(44.dp).clip(CircleShape).background(fill).clickable(onClickLabel = label, onClick = onClick).padding(horizontal = 11.dp),
+    Row(Modifier.height(44.dp).clip(CircleShape).background(fill).selectable(selected, role = Role.Tab, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = 11.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
         AnimatedVisibility(selected && labelled, enter = expandHorizontally(tween(Motion.standard)) + fadeIn(tween(Motion.standard)),

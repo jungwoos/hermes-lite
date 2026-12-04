@@ -59,6 +59,13 @@ class FixtureReplayTest {
         assertEquals(3, cached.items.size)
     }
 
+    @Test fun midTurnSnapshotShowsMyMessageOnce() {
+        val snap = Json.parseToJsonElement(lines("snapshot-midturn").single()) as JsonObject
+        val s = fromSnapshot(snap)
+        assertEquals(1, s.items.count { it is UserMsg })
+        assertEquals(listOf<Item>(UserMsg("hi @file:a.txt"), AssistantMsg("Looking")), s.items)
+    }
+
     @Test fun routingKeepsOtherSessionsAlone() {
         val ours = parseFrame(lines("approval")[0])!!
         val unknown = Frame.ServerRequest("r1", "other", (ours as Frame.ServerRequest).params)

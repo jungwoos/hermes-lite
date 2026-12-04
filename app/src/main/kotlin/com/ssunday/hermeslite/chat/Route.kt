@@ -33,10 +33,15 @@ fun route(frame: Frame, sessionId: String?): Route {
 /** Builds the screen state for an attached session: stored rows, the turn in flight, and requests still waiting on the user. */
 fun fromSnapshot(snapshot: JsonObject, history: Pair<List<Item>, Boolean>? = null): ChatState {
     val inflight = snapshot["inflight"] as? JsonObject
-    val items = (history?.first ?: transcript(snapshot["messages"] as? JsonArray ?: JsonArray(emptyList()))) + listOfNotNull(
-        inflight?.get("user").str()?.takeIf { it.isNotBlank() }?.let { UserMsg(it) },
+    val base = history?.first ?: transcript(snapshot["messages"] as? JsonArray ?: JsonArray(emptyList()))
+    val running = snapshot["running"].str() == "true"
+    // The server writes the user row to the DB on submit (session_workdir.py _persist_submit_user_row), so mid-turn
+    // the history's last row is already inflight.user (maybe rewritten to @file refs); don't append it again.
+    val userInHistory = running && base.lastOrNull() is UserMsg
+    val items = base + listOfNotNull(
+        inflight?.get("user").str()?.takeIf { it.isNotBlank() && !userInHistory }?.let { UserMsg(it) },
         inflight?.get("assistant").str()?.takeIf { it.isNotBlank() }?.let(::AssistantMsg))
-    var chat = ChatState(items, running = snapshot["running"].str() == "true")
+    var chat = ChatState(items, running = running)
     for (request in (snapshot["open_requests"] as? JsonArray).orEmpty()) {
         val o = request as? JsonObject ?: continue
         chat = chat.reduce(Frame.ServerRequest(o["id"].str() ?: continue, o["method"].str() ?: continue, o["params"] as? JsonObject ?: JsonObject(emptyMap())))

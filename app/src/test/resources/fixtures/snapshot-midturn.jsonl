@@ -1,0 +1,2 @@
+# Mid-turn snapshot: server already persisted the user row (attachment rewritten to @file ref), so history ends with it while inflight.user holds the raw text.
+{"session_id":"s1","stored_session_id":"st1","running":true,"messages":[{"role":"user","text":"hi @file:a.txt"}],"inflight":{"user":"hi","assistant":"Looking"},"open_requests":[]}

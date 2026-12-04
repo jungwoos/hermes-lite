@@ -1,0 +1,2 @@
+# Hand-written; frame shapes follow hermes-agent 0.23.5: hermes_cli/gateway_agent.py (event payloads, response_reused, already_streamed), hermes_cli/gateway_connection.py (request.cancel).
+{"jsonrpc":"2.0","id":"r1","method":"approval","params":{"session_id":"s1","command":"rm -rf x","description":"delete"}}

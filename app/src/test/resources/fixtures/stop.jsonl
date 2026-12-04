@@ -1,0 +1,4 @@
+# Hand-written; frame shapes follow hermes-agent 0.23.5: hermes_cli/gateway_agent.py (event payloads, response_reused, already_streamed), hermes_cli/gateway_connection.py (request.cancel).
+{"jsonrpc":"2.0","method":"event","params":{"type":"message.start","session_id":"s1","payload":{}}}
+{"jsonrpc":"2.0","method":"event","params":{"type":"message.delta","session_id":"s1","payload":{"text":"Working"}}}
+{"jsonrpc":"2.0","method":"event","params":{"type":"message.complete","session_id":"s1","payload":{"text":"","status":"interrupted","error":"stopped by user"}}}

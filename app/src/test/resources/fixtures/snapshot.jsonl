@@ -1,0 +1,2 @@
+# Hand-written session.resume/attach snapshot; keys follow hermes-agent 0.23.5 hermes_cli/gateway_agent.py (session_id, stored_session_id, messages, running, inflight, open_requests).
+{"session_id":"s1","stored_session_id":"st1","running":true,"messages":[{"role":"user","text":"hi"},{"role":"assistant","text":"hello"}],"inflight":{"user":"list files","assistant":"Looking"},"open_requests":[{"id":"r1","method":"approval","params":{"session_id":"s1","command":"ls","description":"list"}}]}

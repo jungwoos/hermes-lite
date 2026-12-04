@@ -111,6 +111,19 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
                         }
                     }
 
+                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.theme), Modifier.weight(1f), style = Type.body)
+                        Row(Modifier.clip(CircleShape).background(p.surfaceMuted)) {
+                            listOf(ThemeMode.System to R.string.theme_system, ThemeMode.Light to R.string.theme_light, ThemeMode.Dark to R.string.theme_dark).forEach { (mode, label) ->
+                                val on = ui.themeMode == mode
+                                Box(Modifier.heightIn(min = Touch.min).clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
+                                    .selectable(on, role = Role.RadioButton) { vm.setThemeMode(mode) }.padding(horizontal = Space.s12), contentAlignment = Alignment.Center) {
+                                    Text(stringResource(label), style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
+                                }
+                            }
+                        }
+                    }
+
                     Header(stringResource(R.string.notifications))
                     Row2(stringResource(R.string.notification_settings), stringResource(R.string.notification_settings_hint)) {
                         context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))

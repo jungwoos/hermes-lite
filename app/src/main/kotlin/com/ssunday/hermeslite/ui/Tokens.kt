@@ -1,5 +1,6 @@
 package com.ssunday.hermeslite.ui
 
+import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -11,18 +12,21 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as GeoSize
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.view.WindowCompat
 import com.ssunday.hermeslite.R
 
 // The shared design system ("v5 tokens", first drawn for 대치맘). Names match the Figma variables
@@ -129,9 +133,25 @@ fun Wordmark(style: TextStyle = Type.display) {
     }
 }
 
+/** Theme chosen in Settings. [System] follows the device. Stored by [key]. */
+enum class ThemeMode(val key: String) {
+    System("system"), Light("light"), Dark("dark");
+
+    companion object {
+        /** Unknown or missing values fall back to [System]. */
+        fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: System
+    }
+}
+
 @Composable
-fun HermesTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
+fun HermesTheme(mode: ThemeMode = ThemeMode.System, content: @Composable () -> Unit) {
+    val dark = when (mode) { ThemeMode.System -> isSystemInDarkTheme(); ThemeMode.Light -> false; ThemeMode.Dark -> true }
+    // Status and navigation bar icons follow the chosen theme, not the device's.
+    val view = LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+    }
     val p = if (dark) DarkPalette else LightPalette
     // Material components read the same tokens through their own slots.
     val scheme = (if (dark) darkColorScheme() else lightColorScheme()).copy(

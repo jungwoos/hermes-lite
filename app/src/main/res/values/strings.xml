@@ -43,6 +43,10 @@
     <string name="rename">Rename</string>
     <string name="save">Save</string>
     <string name="back">Back</string>
+    <string name="chip_profile">Profile</string>
+    <string name="chip_model">Model</string>
+    <string name="chip_desc">%1$s: %2$s</string>
+    <string name="chip_change">Change %1$s</string>
     <string name="attach">Attach</string>
     <string name="remove">Remove</string>
     <string name="err_too_large">%1$s is too large to attach (limit 8 MB).</string>

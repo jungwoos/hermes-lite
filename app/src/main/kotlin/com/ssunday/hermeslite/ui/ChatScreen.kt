@@ -63,6 +63,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
+import com.ssunday.hermeslite.chat.shownModel
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -221,6 +222,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
                         }
                     }
                 }
+                ModelProfileChips(ui, vm)
                 Composer(
                     hint = stringResource(if (question != null) R.string.answer_hint else R.string.message_hint),
                     running = chat.running && question == null, enabled = !ui.lost,
@@ -455,6 +457,43 @@ private fun Composer(
                     else Icon(painterResource(R.drawable.ic_caret_up), null, tint = if (active) p.textOnAction else p.textSecondary)
                 }
             }
+        }
+    }
+}
+
+/** Two chips above the composer: the Profile (changeable until the chat has a session) and the model for the next send. Each hides when the host gave nothing to show. */
+@Composable
+private fun ModelProfileChips(ui: UiState, vm: AppViewModel) {
+    val profiles = ui.bots.map { it.name }
+    val showProfile = ui.profile.isNotBlank() && (profiles.size > 1 || ui.attached)
+    val options = ui.modelOptions
+    val model = shownModel(ui.modelPick, options)
+    if (!showProfile && model == null) return
+    Row(Modifier.padding(bottom = Space.s8).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
+        if (showProfile) Chip(stringResource(R.string.chip_profile), ui.profile, profiles.filter { it != ui.profile }.takeIf { !ui.attached && it.isNotEmpty() }?.map { it to { vm.pickProfile(it) } })
+        if (model != null) Chip(stringResource(R.string.chip_model), model.model,
+            options?.choices?.filter { it != model }?.takeIf { it.isNotEmpty() }?.map { it.model to { vm.pickModel(it) } })
+    }
+}
+
+/** A pill showing [value]; with [items] it opens a menu of them, otherwise it is read-only. */
+@Composable
+private fun Chip(label: String, value: String, items: List<Pair<String, () -> Unit>>?) {
+    val p = LocalPalette.current
+    var open by remember { mutableStateOf(false) }
+    val desc = stringResource(R.string.chip_desc, label, value)
+    Box {
+        Row(
+            Modifier.heightIn(min = Touch.min).clip(RoundedCornerShape(Radius.sm)).background(p.surfaceMuted)
+                .then(if (items != null) Modifier.clickable(role = Role.DropdownList, onClickLabel = stringResource(R.string.chip_change, label)) { open = true } else Modifier)
+                .semantics(mergeDescendants = true) { contentDescription = desc }
+                .padding(horizontal = Space.s12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(value, Modifier.widthIn(max = Size.chipMax), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.labelStrong, color = p.textPrimary)
+        }
+        DropdownMenu(open, { open = false }) {
+            items?.forEach { (name, pick) -> DropdownMenuItem(text = { Text(name, style = Type.body) }, onClick = { open = false; pick() }) }
         }
     }
 }

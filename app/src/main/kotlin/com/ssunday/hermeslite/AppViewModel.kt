@@ -14,6 +14,10 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
+import com.ssunday.hermeslite.chat.ModelChoice
+import com.ssunday.hermeslite.chat.ModelOptions
+import com.ssunday.hermeslite.chat.modelSwitchValue
+import com.ssunday.hermeslite.chat.parseModelOptions
 import com.ssunday.hermeslite.chat.Ask
 import com.ssunday.hermeslite.chat.AssistantMsg
 import com.ssunday.hermeslite.chat.ChatState
@@ -106,6 +110,12 @@ data class UiState(
     /** Text shared in from another app; [draftId] changes each time so the composer takes it once. */
     val draft: String = "",
     val draftId: Int = 0,
+    /** Profile the open chat runs under; changeable until a session exists. */
+    val profile: String = "default",
+    /** The host's model list for [profile]; null when it gave none (the chip hides). */
+    val modelOptions: ModelOptions? = null,
+    /** Model picked for the next send; null keeps what the host runs. */
+    val modelPick: ModelChoice? = null,
 )
 
 data class Attachment(val uri: Uri, val name: String, val mime: String)
@@ -147,6 +157,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     private var client: HermesClient? = null
     private var profile = DEFAULT_PROFILE
+    /** The model pick already set on the open session, so a send does not repeat it. */
+    private var appliedModel: ModelChoice? = null
     /** Runtime id of the session on screen; null until it is created or attached. */
     private var sessionId: String? = null
     /** Stored id of that session: what to resume after the socket drops and comes back. */
@@ -449,14 +461,16 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         this.profile = profile
         sessionId = null
         storedId = null
+        appliedModel = null
         seenKey = key
         historyId = null
         historyOffset = 0
         historyIds.clear()
         val cached = key?.let { seen[it] }
         // Picking a chat leaves settings, which may be showing in the same pane.
-        _ui.update { it.copy(open = true, settings = false, openKey = key, chatName = name, isBot = isBot, attached = false, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
+        _ui.update { it.copy(open = true, settings = false, profile = profile, modelOptions = null, modelPick = null, openKey = key, chatName = name, isBot = isBot, attached = false, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
             chat = cached?.copy(running = false, ask = null) ?: ChatState()) }
+        loadModelOptions(c, mine)
         if (attach == null) return
         viewModelScope.launch {
             try {
@@ -469,6 +483,29 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 fail(e)
             }
         }
+    }
+
+    /** Asks the host for its model list under [profile]; any failure just leaves the chip hidden. */
+    private fun loadModelOptions(c: HermesClient, mine: Int) {
+        val forProfile = profile
+        viewModelScope.launch {
+            val options = runCatching {
+                parseModelOptions(c.call("model.options", buildJsonObject { put("profile", forProfile) }) as JsonObject)
+            }.onFailure { Log.w("HermesLite", "model.options", it) }.getOrNull()?.takeIf { it.choices.isNotEmpty() }
+            if (mine == opened && forProfile == profile) _ui.update { it.copy(modelOptions = options) }
+        }
+    }
+
+    fun pickModel(choice: ModelChoice) = _ui.update { it.copy(modelPick = choice) }
+
+    /** Moves a chat that has no session yet to another Profile; its model pick is dropped with it. */
+    fun pickProfile(name: String) {
+        val c = client ?: return
+        if (sessionId != null || storedId != null || name == profile) return
+        profile = name
+        appliedModel = null
+        _ui.update { it.copy(profile = name, modelOptions = null, modelPick = null) }
+        loadModelOptions(c, opened)
     }
 
     fun closeChat() {
@@ -562,6 +599,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         val data = withContext(Dispatchers.IO) { fileDataUrl(f) }
                         (c.call("file.attach", buildJsonObject { put("session_id", sid); put("name", f.name); put("data_url", data) }) as JsonObject)["ref_text"].str()
                     }
+                }
+                // Same call the dashboard's /model makes; a refusal keeps the model the host runs.
+                _ui.value.modelPick?.takeIf { it != appliedModel }?.let { pick ->
+                    runCatching { c.call("config.set", buildJsonObject { put("session_id", sid); put("key", "model"); put("value", modelSwitchValue(pick)); put("profile", profile) }) }
+                        .onSuccess { if (sameChat(mine, opened)) appliedModel = pick }.onFailure { Log.w("HermesLite", "config.set model", it) }
                 }
                 c.call("prompt.submit", buildJsonObject { put("session_id", sid); put("text", (refs + message).filter { it.isNotBlank() }.joinToString("\n")) })
             } catch (e: Exception) {

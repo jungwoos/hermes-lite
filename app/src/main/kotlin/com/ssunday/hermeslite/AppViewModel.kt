@@ -12,6 +12,7 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.ssunday.hermeslite.chat.Ask
 import com.ssunday.hermeslite.chat.AssistantMsg
@@ -131,7 +132,7 @@ private object Vault {
     }.getOrNull()
 }
 
-class AppViewModel(app: Application) : AndroidViewModel(app) {
+class AppViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("server", 0)
     private val _ui = MutableStateFlow(UiState(url = prefs.getString("url", "")!!, user = prefs.getString("user", "")!!,
         chatSize = prefs.getInt("chat_size", 1).coerceIn(0, 2)))
@@ -254,6 +255,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             attempts = 0
             _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
             refresh()
+            // After the process was killed nothing is open; bring back the chat that was.
+            chatToRestore(saved[SAVED_CHAT], _ui.value.open)?.let { r ->
+                open(r.profile, r.name, r.isBot, key = r.profile + "/" + r.storedId) { attachStored(it, r.storedId, r.profile) }
+            }
             // The chat that was open when the socket dropped picks up where the host now is.
             if (resumeId != null) launch {
                 runCatching { val (snapshot, history) = attachStored(next, resumeId, profile); land(snapshot, history) }.onFailure { Log.w("HermesLite", "resume after reconnect", it) }
@@ -426,6 +431,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         sessionId = snapshot["session_id"].str()
         storedId = snapshot["stored_session_id"].str() ?: storedId
         if (seenKey == null) seenKey = storedId?.let { "$profile/$it" }
+        // Survives process death; the id and name only, so a restart can open the same chat again.
+        storedId?.let { saved[SAVED_CHAT] = SavedChat(profile, it, _ui.value.chatName, _ui.value.isBot).encode() }
         val inflight = snapshot["inflight"] as? JsonObject
         val items = (history?.first ?: transcript(snapshot["messages"] as? JsonArray ?: JsonArray(emptyList()))) + listOfNotNull(
             inflight?.get("user").str()?.takeIf { it.isNotBlank() }?.let { UserMsg(it) },
@@ -473,6 +480,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         seenKey = null
         sessionId = null
         storedId = null
+        saved.remove<String>(SAVED_CHAT)
         // The rows stay while the screen slides away; open() clears them. The turn itself goes on at the host.
         _ui.update { it.copy(open = false, openKey = null, busy = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
         refresh()
@@ -598,6 +606,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() {
+        saved.remove<String>(SAVED_CHAT)
         seen.clear()
         prefs.edit().remove("pass").apply()
         client?.close()
@@ -610,6 +619,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() { client?.close() }
 
     private companion object {
+        const val SAVED_CHAT = "open_chat"
         const val DEFAULT_PROFILE = "default"
         const val PAGE = 100
         const val MAX_IMAGE_SIDE = 1568

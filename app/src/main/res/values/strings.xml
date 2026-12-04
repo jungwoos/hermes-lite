@@ -71,6 +71,10 @@
     <string name="size_small">Small</string>
     <string name="size_default">Default</string>
     <string name="size_big">Big</string>
+    <string name="theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
     <string name="company_on_right">Company is open on the right.</string>
     <string name="company">Company</string>
     <string name="needs_you">Needs you</string>

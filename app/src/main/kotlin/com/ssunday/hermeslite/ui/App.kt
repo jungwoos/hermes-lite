@@ -74,7 +74,7 @@ private enum class Screen { Restoring, Connect, Home, Chat, Panes, Settings }
 @Composable
 fun App(vm: AppViewModel = viewModel()) {
     val ui by vm.ui.collectAsState()
-    HermesTheme {
+    HermesTheme(ui.themeMode) {
         Surface(Modifier.fillMaxSize(), color = LocalPalette.current.surfaceBase) {
           BoxWithConstraints {
             // From 600 dp up (an unfolded phone, a tablet) the list and the chat sit side by side.

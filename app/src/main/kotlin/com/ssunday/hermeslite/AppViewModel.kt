@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import com.ssunday.hermeslite.ui.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -85,6 +86,8 @@ data class UiState(
     val settings: Boolean = false,
     /** Chat text size chosen in Settings: 0 small, 1 default, 2 big. */
     val chatSize: Int = 1,
+    /** Theme chosen in Settings. */
+    val themeMode: ThemeMode = ThemeMode.System,
     /** Older rows of the open chat exist on the host and load when the list is scrolled to its top. */
     /** The home lists are being reloaded (pull to refresh shows it). */
     val refreshing: Boolean = false,
@@ -138,7 +141,8 @@ private object Vault {
 class AppViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
     private val prefs = app.getSharedPreferences("server", 0)
     private val _ui = MutableStateFlow(UiState(url = prefs.getString("url", "")!!, user = prefs.getString("user", "")!!,
-        chatSize = prefs.getInt("chat_size", 1).coerceIn(0, 2)))
+        chatSize = prefs.getInt("chat_size", 1).coerceIn(0, 2),
+        themeMode = ThemeMode.fromKey(prefs.getString("theme_mode", null))))
     val ui: StateFlow<UiState> = _ui
 
     private var client: HermesClient? = null
@@ -361,6 +365,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun setChatSize(size: Int) {
         prefs.edit().putInt("chat_size", size).apply()
         _ui.update { it.copy(chatSize = size) }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        prefs.edit().putString("theme_mode", mode.key).apply()
+        _ui.update { it.copy(themeMode = mode) }
     }
 
     fun openSettings() = _ui.update { it.copy(settings = true) }
@@ -601,7 +610,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         client = null
         sessionId = null
         opened++
-        _ui.update { UiState(url = it.url, user = it.user, chatSize = it.chatSize) }
+        _ui.update { UiState(url = it.url, user = it.user, chatSize = it.chatSize, themeMode = it.themeMode) }
     }
 
     override fun onCleared() { client?.close() }

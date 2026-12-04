@@ -20,7 +20,10 @@ import com.ssunday.hermeslite.chat.ChatState
 import com.ssunday.hermeslite.chat.Item
 import com.ssunday.hermeslite.chat.Notice
 import com.ssunday.hermeslite.chat.UserMsg
+import com.ssunday.hermeslite.chat.Route
+import com.ssunday.hermeslite.chat.fromSnapshot
 import com.ssunday.hermeslite.chat.reduce
+import com.ssunday.hermeslite.chat.route
 import com.ssunday.hermeslite.chat.rows
 import com.ssunday.hermeslite.chat.transcript
 import com.ssunday.hermeslite.net.DetailResult
@@ -277,18 +280,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private fun onFrame(from: HermesClient, frame: Frame) {
-        val sid = when (frame) {
-            is Frame.Event -> frame.sessionId
-            is Frame.ServerRequest -> frame.params["session_id"].str()
-            is Frame.Reply -> null
+        when (val r = route(frame, sessionId)) {
+            is Route.Reduce -> chat { reduce(frame) }
+            is Route.Refuse -> from.refuse(r.id)
+            Route.Ignore -> {}
         }
-        val mine = sid != null && sid == sessionId
-        if (frame is Frame.ServerRequest && !(mine && frame.method in setOf("approval", "clarify"))) {
-            // Only refuse what is ours to answer; another window may own another session's request.
-            if (mine) from.refuse(frame.id)
-            return
-        }
-        if (mine) chat { reduce(frame) }
     }
 
     /** Reloads the home lists: every profile as a bot, and the recent sessions of all of them, newest first. */
@@ -433,15 +429,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (seenKey == null) seenKey = storedId?.let { "$profile/$it" }
         // Survives process death; the id and name only, so a restart can open the same chat again.
         storedId?.let { saved[SAVED_CHAT] = SavedChat(profile, it, _ui.value.chatName, _ui.value.isBot).encode() }
-        val inflight = snapshot["inflight"] as? JsonObject
-        val items = (history?.first ?: transcript(snapshot["messages"] as? JsonArray ?: JsonArray(emptyList()))) + listOfNotNull(
-            inflight?.get("user").str()?.takeIf { it.isNotBlank() }?.let { UserMsg(it) },
-            inflight?.get("assistant").str()?.takeIf { it.isNotBlank() }?.let(::AssistantMsg))
-        var chat = ChatState(items, running = snapshot["running"].str() == "true")
-        for (request in (snapshot["open_requests"] as? JsonArray).orEmpty()) {
-            val o = request as? JsonObject ?: continue
-            chat = chat.reduce(Frame.ServerRequest(o["id"].str() ?: continue, o["method"].str() ?: continue, o["params"] as? JsonObject ?: JsonObject(emptyMap())))
-        }
+        val chat = fromSnapshot(snapshot, history)
         _ui.update { it.copy(busy = false, attached = true, openKey = seenKey ?: it.openKey, hasEarlier = history?.second == true, loadingEarlier = false, chat = chat.copy(title = it.chat.title)) }
     }
 

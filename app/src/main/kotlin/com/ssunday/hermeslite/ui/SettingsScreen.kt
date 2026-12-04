@@ -9,6 +9,9 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.clickable
@@ -97,32 +100,8 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
                     Row2(stringResource(R.string.sign_out), null, color = p.statusUrgent, onClick = vm::signOut)
 
                     Header(stringResource(R.string.chat))
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.text_size), Modifier.weight(1f), style = Type.body)
-                        // Three sizes, picked in place; the chat follows at once.
-                        Row(Modifier.clip(CircleShape).background(p.surfaceMuted)) {
-                            listOf(R.string.size_small, R.string.size_default, R.string.size_big).forEachIndexed { i, label ->
-                                val on = ui.chatSize == i
-                                Box(Modifier.heightIn(min = Touch.min).clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
-                                    .selectable(on, role = Role.RadioButton) { vm.setChatSize(i) }.padding(horizontal = Space.s12), contentAlignment = Alignment.Center) {
-                                    Text(stringResource(label), style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
-                                }
-                            }
-                        }
-                    }
-
-                    Row(Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
-                        Text(stringResource(R.string.theme), Modifier.weight(1f), style = Type.body)
-                        Row(Modifier.clip(CircleShape).background(p.surfaceMuted)) {
-                            listOf(ThemeMode.System to R.string.theme_system, ThemeMode.Light to R.string.theme_light, ThemeMode.Dark to R.string.theme_dark).forEach { (mode, label) ->
-                                val on = ui.themeMode == mode
-                                Box(Modifier.heightIn(min = Touch.min).clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
-                                    .selectable(on, role = Role.RadioButton) { vm.setThemeMode(mode) }.padding(horizontal = Space.s12), contentAlignment = Alignment.Center) {
-                                    Text(stringResource(label), style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
-                                }
-                            }
-                        }
-                    }
+                    Segmented(stringResource(R.string.text_size), listOf(R.string.size_small, R.string.size_default, R.string.size_big).mapIndexed { i, l -> Triple(i, l, ui.chatSize == i) }) { vm.setChatSize(it) }
+                    Segmented(stringResource(R.string.theme), listOf(ThemeMode.System to R.string.theme_system, ThemeMode.Light to R.string.theme_light, ThemeMode.Dark to R.string.theme_dark).map { (m, l) -> Triple(m, l, ui.themeMode == m) }) { vm.setThemeMode(it) }
 
                     Header(stringResource(R.string.notifications))
                     Row2(stringResource(R.string.notification_settings), stringResource(R.string.notification_settings_hint)) {
@@ -142,6 +121,26 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
             title = { Text(name, style = Type.title) },
             text = { Text(text, Modifier.verticalScroll(rememberScrollState()), style = Type.small, fontFamily = FontFamily.Monospace) },
             confirmButton = { TextButton(onClick = { licence = null }) { Text(stringResource(R.string.close)) } })
+    }
+}
+
+/** A label with a pill group beside it; when the width runs out (large font) the pills drop below the label. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Segmented(title: String, options: List<Triple<T, Int, Boolean>>, onPick: (T) -> Unit) {
+    val p = LocalPalette.current
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = Space.s12),
+        horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(Space.s8),
+        itemVerticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = Type.body)
+        Row(Modifier.clip(CircleShape).background(p.surfaceMuted)) {
+            options.forEach { (key, label, on) ->
+                Box(Modifier.heightIn(min = Touch.min).clip(CircleShape).background(if (on) p.actionPrimary else Color.Transparent)
+                    .selectable(on, role = Role.RadioButton) { onPick(key) }.padding(horizontal = Space.s12), contentAlignment = Alignment.Center) {
+                    Text(stringResource(label), style = Type.labelStrong, color = if (on) p.textOnAction else p.textSecondary)
+                }
+            }
+        }
     }
 }
 

@@ -168,6 +168,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                 } else LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = top + Space.s4, bottom = bottom)) {
                     if (tab == 1) {
                         val rows = ui.sessions.filter { query.isBlank() || it.title.contains(query, true) || it.preview.contains(query, true) }
+                        ui.deleteError?.let { msg -> item(key = "delete-error") { Text(msg, Modifier.padding(horizontal = Space.screenInset, vertical = Space.s8), style = Type.label, color = p.statusUrgent) } }
                         if (rows.isEmpty()) item(key = "empty") { Empty(stringResource(R.string.no_sessions)) }
                         items(rows, key = { it.profile + "/" + it.id }) { row ->
                             // The row the open chat came from is marked, which matters once list and chat sit side by side.

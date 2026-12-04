@@ -11,6 +11,8 @@
     <string name="err_sign_in">Hermes didn\'t accept the username or password.</string>
     <string name="err_not_hermes">This address isn\'t a Hermes dashboard.</string>
     <string name="err_unreachable">Can\'t reach the server. Check the address and your network.</string>
+    <string name="err_generic">Something went wrong (error %1$d). Try again.</string>
+    <string name="err_delete">Couldn\'t delete the chat. Try again.</string>
     <string name="new_chat">New chat</string>
     <string name="sign_out">Sign out</string>
     <string name="more">More</string>

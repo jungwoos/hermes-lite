@@ -98,8 +98,8 @@ import kotlin.math.absoluteValue
 @Composable
 fun Modifier.floating(shape: Shape = CircleShape): Modifier {
     val p = LocalPalette.current
-    return shadow(12.dp, shape, ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.16f))
-        .clip(shape).background(p.surfaceBase).border(1.dp, p.borderSubtle, shape)
+    return shadow(Elevation.floating, shape, ambientColor = p.shadowAmbient, spotColor = p.shadowSpot)
+        .clip(shape).background(p.surfaceBase).border(Dim.hairline, p.borderSubtle, shape)
 }
 
 /** "5 min ago", "Yesterday", "Nov 13": in English whatever the phone's language, like the rest of the UI. */
@@ -116,10 +116,10 @@ private fun ago(epochSeconds: Double): String {
     }
 }
 
-private val BAR = 64.dp
-private val NAV = 56.dp
+private val BAR = Size.bar
+private val NAV = Size.nav
 /** Height of the nav bar when it stands upright in the rail: four 44 dp buttons, the rule, gaps and padding. */
-private val RAIL_NAV = 212.dp
+private val RAIL_NAV = Size.railNav
 
 /**
  * The list of bots and sessions. It fills the phone's screen when folded and is the narrow left pane when
@@ -150,7 +150,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
 
     BoxWithConstraints(modifier.fillMaxSize().background(p.surfaceBase)) {
         // A pane this narrow has no room to name the selected tab; the filled circle says it alone.
-        val labelled = maxWidth >= 340.dp
+        val labelled = maxWidth >= Size.labelBreakpoint
         // Pulling the list down reloads both tabs; the indicator follows the finger, then spins until the host answers.
         val pull = rememberPullToRefreshState()
         val listAlpha by animateFloatAsState(if (collapsed) 0f else 1f, tween(Motion.quick), label = "list alpha")
@@ -203,7 +203,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                                 .padding(horizontal = Space.s12, vertical = Space.s12), verticalAlignment = Alignment.CenterVertically) {
                                 // One calm hue per bot, stable for its name.
                                 val hue = p.accents[bot.name.hashCode().absoluteValue % p.accents.size]
-                                Box(Modifier.size(44.dp).clip(CircleShape).background(hue.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(Size.controlLg).clip(CircleShape).background(hue.copy(alpha = Alpha.chip)), contentAlignment = Alignment.Center) {
                                     Text(bot.label.take(1).uppercase(), style = Type.bodyStrong, color = hue)
                                 }
                                 Spacer(Modifier.width(Space.s12))
@@ -224,14 +224,14 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
         // In the rail the bots stay within reach as a column of their avatars; a tap opens that bot's chat.
         if (collapsed && tab == 0) LazyColumn(Modifier.fillMaxSize().alpha(1f - listAlpha), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(Space.s8),
-            contentPadding = PaddingValues(top = status + Space.s8 + 96.dp + Space.s8, bottom = nav + Space.s12 + RAIL_NAV + Space.s16)) {
+            contentPadding = PaddingValues(top = status + Space.s8 + Size.listTopInset + Space.s8, bottom = nav + Space.s12 + RAIL_NAV + Space.s16)) {
             items(ui.bots, key = { it.name }) { bot ->
                 val hue = p.accents[bot.name.hashCode().absoluteValue % p.accents.size]
                 val on = bot.chatId != null && marked == bot.name + "/" + bot.chatId
                 // The open bot wears a ring, since there is no row to tint here.
-                Box(Modifier.size(52.dp).clip(CircleShape).border(2.dp, if (on) p.actionPrimary else Color.Transparent, CircleShape)
+                Box(Modifier.size(Size.avatarRing).clip(CircleShape).border(Size.stroke, if (on) p.actionPrimary else Color.Transparent, CircleShape)
                     .semantics { contentDescription = bot.label }.clickable(role = Role.Button, onClickLabel = bot.label) { vm.openBot(bot) }, contentAlignment = Alignment.Center) {
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(hue.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(Size.controlLg).clip(CircleShape).background(hue.copy(alpha = Alpha.chip)), contentAlignment = Alignment.Center) {
                         Text(bot.label.take(1).uppercase(), style = Type.bodyStrong, color = hue)
                     }
                 }
@@ -240,7 +240,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
 
         // Rows fade out as they pass behind the nav bar.
         Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height((if (collapsed) nav + Space.s12 + RAIL_NAV + Space.s16 else bottom) + Space.s8)
-            .background(Brush.verticalGradient(listOf(p.surfaceBase.copy(alpha = 0f), p.surfaceBase))))
+            .background(Brush.verticalGradient(listOf(p.surfaceBase.copy(alpha = Alpha.clear), p.surfaceBase))))
 
         // The app bar stays put, flush with the top: the name and settings, and as a pane the menu button that folds it.
         if (collapsed) Column(Modifier.align(Alignment.TopCenter).padding(top = status + Space.s8), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -279,30 +279,30 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
             val turn by animateFloatAsState(if (collapsed) 1f else 0f, spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow), label = "nav turn")
             val open = { if (collapsed) onToggle?.invoke() }
             if (searching && !collapsed) Row(Modifier.floating().animateContentSize(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow))
-                .heightIn(min = NAV).fillMaxWidth().padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_search), null, Modifier.padding(start = Space.s12).size(20.dp), tint = p.textSecondary)
+                .heightIn(min = NAV).fillMaxWidth().padding(Space.s6), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_search), null, Modifier.padding(start = Space.s12).size(Size.icon), tint = p.textSecondary)
                 Box(Modifier.weight(1f).padding(horizontal = Space.s12)) {
                     if (query.isEmpty()) Text(stringResource(R.string.search), color = p.textSecondary, style = Type.body)
                     BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
                         textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
                 }
                 IconButton(onClick = { searching = false; query = "" }) {
-                    Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close), Modifier.size(20.dp), tint = p.textSecondary)
+                    Icon(painterResource(R.drawable.ic_x), stringResource(R.string.close), Modifier.size(Size.icon), tint = p.textSecondary)
                 }
-            } else TurningBar(turn, Modifier.floating(RoundedCornerShape(28.dp)).padding(6.dp)) {
+            } else TurningBar(turn, Modifier.floating(RoundedCornerShape(Radius.pill)).padding(Space.s6)) {
                 // In the rail there is no list to switch, so a tab or search first opens the pane.
                 NavTab(R.drawable.ic_robot, stringResource(R.string.bots), tab == 0, labelled && !collapsed) { vm.setTab(0); open() }
                 NavTab(R.drawable.ic_chats, stringResource(R.string.sessions), tab == 1, labelled && !collapsed) { vm.setTab(1); open() }
                 if (ui.company != null) NavTab(R.drawable.ic_tree, stringResource(R.string.company), tab == 2, labelled && !collapsed) { vm.setTab(2); open() }
                 // A rule between the places and the actions; it turns with the bar.
-                Box(Modifier.padding(2.dp).size(width = lerp(1.dp, 20.dp, turn), height = lerp(20.dp, 1.dp, turn)).background(p.borderSubtle))
+                Box(Modifier.padding(Space.s2).size(width = lerp(Dim.hairline, Size.icon, turn), height = lerp(Size.icon, Dim.hairline, turn)).background(p.borderSubtle))
                 val searchLabel = stringResource(R.string.search)
                 val newChatLabel = stringResource(R.string.new_chat)
-                Box(Modifier.minimumInteractiveComponentSize().size(44.dp).clip(CircleShape).semantics { contentDescription = searchLabel }.clickable(role = Role.Button, onClickLabel = searchLabel) { open(); searching = true },
-                    contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(22.dp), tint = p.textPrimary) }
-                Box(Modifier.minimumInteractiveComponentSize().size(44.dp).clip(CircleShape).background(p.surfaceMuted).semantics { contentDescription = newChatLabel }.clickable(role = Role.Button, onClickLabel = newChatLabel) {
+                Box(Modifier.minimumInteractiveComponentSize().size(Size.controlLg).clip(CircleShape).semantics { contentDescription = searchLabel }.clickable(role = Role.Button, onClickLabel = searchLabel) { open(); searching = true },
+                    contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_search), null, Modifier.size(Size.iconLg), tint = p.textPrimary) }
+                Box(Modifier.minimumInteractiveComponentSize().size(Size.controlLg).clip(CircleShape).background(p.surfaceMuted).semantics { contentDescription = newChatLabel }.clickable(role = Role.Button, onClickLabel = newChatLabel) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove); vm.newChat()
-                }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(22.dp), tint = p.textPrimary) }
+                }, contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_plus), null, Modifier.size(Size.iconLg), tint = p.textPrimary) }
             }
         }
     }
@@ -324,7 +324,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
 @Composable
 private fun TurningBar(turn: Float, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Layout(content, modifier) { measurables, _ ->
-        val gap = 4.dp.roundToPx()
+        val gap = Space.s4.roundToPx()
         val items = measurables.map { it.measure(Constraints()) }
         val rowWidth = items.sumOf { it.width } + gap * (items.size - 1)
         val rowHeight = items.maxOf { it.height }
@@ -348,9 +348,9 @@ private fun NavTab(icon: Int, label: String, selected: Boolean, labelled: Boolea
     val p = LocalPalette.current
     val fill by animateColorAsState(if (selected) p.actionPrimary else Color.Transparent, tween(Motion.standard), label = "nav fill")
     val tint by animateColorAsState(if (selected) p.textOnAction else p.textSecondary, tween(Motion.standard), label = "nav tint")
-    Row(Modifier.minimumInteractiveComponentSize().heightIn(min = 44.dp).clip(CircleShape).background(fill).selectable(selected, role = Role.Tab, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = 11.dp),
+    Row(Modifier.minimumInteractiveComponentSize().heightIn(min = Size.controlLg).clip(CircleShape).background(fill).selectable(selected, role = Role.Tab, onClick = onClick).semantics { contentDescription = label }.padding(horizontal = Space.s11),
         verticalAlignment = Alignment.CenterVertically) {
-        Icon(painterResource(icon), null, Modifier.size(22.dp), tint = tint)
+        Icon(painterResource(icon), null, Modifier.size(Size.iconLg), tint = tint)
         AnimatedVisibility(selected && labelled, enter = expandHorizontally(tween(Motion.standard)) + fadeIn(tween(Motion.standard)),
             exit = shrinkHorizontally(tween(Motion.standard)) + fadeOut(tween(Motion.quick))) {
             Text(label, Modifier.padding(start = Space.s6, end = Space.s4), style = Type.labelStrong, color = p.textOnAction, maxLines = 1)
@@ -360,6 +360,6 @@ private fun NavTab(icon: Int, label: String, selected: Boolean, labelled: Boolea
 
 @Composable
 private fun Empty(text: String) {
-    Text(text, Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = 32.dp),
+    Text(text, Modifier.fillMaxWidth().padding(horizontal = Space.screenInset, vertical = Space.s32),
         style = Type.body, color = LocalPalette.current.textSecondary)
 }

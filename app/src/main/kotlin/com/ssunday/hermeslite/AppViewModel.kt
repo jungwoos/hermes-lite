@@ -307,9 +307,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** Reloads the home lists: every profile as a bot, and the recent sessions of all of them, newest first. */
-    fun refresh() {
+    fun refresh(keepDeleteError: Boolean = false) {
         val c = client ?: return
-        _ui.update { it.copy(refreshing = true, deleteError = null) }
+        _ui.update { it.copy(refreshing = true, deleteError = if (keepDeleteError) it.deleteError else null) }
         viewModelScope.launch {
             val bots = runCatching {
                 val rows = (c.call("profiles.list", buildJsonObject { put("include_sessions", true) }) as JsonObject)["profiles"] as? JsonArray
@@ -640,10 +640,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun delete(row: SessionRow) {
         val c = client ?: return
+        _ui.update { it.copy(deleteError = null) }
         viewModelScope.launch {
             runCatching { c.call("session.delete", buildJsonObject { put("session_id", row.id); put("profile", row.profile) }) }
                 .onFailure { Log.w("HermesLite", "session.delete", it); _ui.update { s -> s.copy(deleteError = text(R.string.err_delete)) } }
-            refresh()
+            refresh(keepDeleteError = true)
         }
     }
 

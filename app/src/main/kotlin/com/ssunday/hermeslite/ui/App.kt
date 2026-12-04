@@ -78,10 +78,10 @@ fun App(vm: AppViewModel = viewModel()) {
         Surface(Modifier.fillMaxSize(), color = LocalPalette.current.surfaceBase) {
           BoxWithConstraints {
             // From 600 dp up (an unfolded phone, a tablet) the list and the chat sit side by side.
-            val wide = maxWidth >= 600.dp
+            val wide = maxWidth >= Dim.expandMin
             // The list pane folds to a rail from its menu button; the choice outlives a fold or a rotation.
             var railed by rememberSaveable { mutableStateOf(false) }
-            val listWidth by animateDpAsState(if (railed) 72.dp else if (maxWidth >= 800.dp) 300.dp else 264.dp,
+            val listWidth by animateDpAsState(if (railed) Size.rail else if (maxWidth >= Size.wideBreakpoint) Size.listWide else Size.listNarrow,
                 spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMediumLow), label = "list pane")
             val screen = when {
                 // Side by side, settings open in the right pane like a chat; folded, they take the screen.
@@ -109,7 +109,7 @@ fun App(vm: AppViewModel = viewModel()) {
                     Screen.Chat -> ChatScreen(ui, vm)
                     Screen.Panes -> Row(Modifier.fillMaxSize()) {
                         HomeScreen(ui, vm, Modifier.width(listWidth), pane = true, collapsed = railed, onToggle = { railed = !railed })
-                        Box(Modifier.fillMaxHeight().width(1.dp).background(LocalPalette.current.borderSubtle))
+                        Box(Modifier.fillMaxHeight().width(Dim.hairline).background(LocalPalette.current.borderSubtle))
                         // Only the right pane changes: a chat, settings over it, or the invitation to pick one.
                         Crossfade(rightPane(ui.settings, ui.tab, ui.company != null, ui.open), Modifier.weight(1f).fillMaxHeight(),
                             animationSpec = tween(Motion.standard), label = "right pane") { showing ->
@@ -145,13 +145,13 @@ private fun ConnectScreen(ui: UiState, onConnect: (String, String, String) -> Un
     var pass by rememberSaveable { mutableStateOf("") }
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
     Column(
-        Modifier.widthIn(max = 420.dp).fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.s24),
+        Modifier.widthIn(max = Size.formMax).fillMaxSize().systemBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = Space.s24),
         verticalArrangement = Arrangement.Center,
     ) {
         Wordmark()
         Spacer(Modifier.height(Space.s6))
         Text(stringResource(R.string.tagline), style = Type.body, color = p.textSecondary)
-        Spacer(Modifier.height(40.dp))
+        Spacer(Modifier.height(Space.s40))
         val shape = RoundedCornerShape(Radius.md)
         OutlinedTextField(
             address, { address = it }, Modifier.fillMaxWidth(), singleLine = true, shape = shape, textStyle = Type.body,
@@ -172,10 +172,10 @@ private fun ConnectScreen(ui: UiState, onConnect: (String, String, String) -> Un
         }
         Spacer(Modifier.height(Space.s24))
         Button(
-            onClick = { onConnect(address, user, pass) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = shape,
+            onClick = { onConnect(address, user, pass) }, Modifier.fillMaxWidth().heightIn(min = Size.buttonMin), shape = shape,
             enabled = !ui.busy && address.isNotBlank() && user.isNotBlank() && pass.isNotEmpty(),
         ) {
-            if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = p.textOnAction)
+            if (ui.busy) CircularProgressIndicator(Modifier.size(Size.icon), strokeWidth = Size.stroke, color = p.textOnAction)
             else Text(stringResource(R.string.connect), style = Type.bodyStrong)
         }
         Spacer(Modifier.height(Space.s24))

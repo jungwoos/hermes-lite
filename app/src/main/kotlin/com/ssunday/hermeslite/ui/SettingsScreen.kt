@@ -83,7 +83,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
         Crossfade(about, Modifier.fillMaxSize().padding(pad), animationSpec = tween(Motion.standard), label = "settings page") { showAbout ->
             // On a wide screen the rows stay in a centred column instead of stretching edge to edge.
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-            Column(Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState())) {
+            Column(Modifier.widthIn(max = Size.settingsMax).fillMaxSize().verticalScroll(rememberScrollState())) {
                 if (showAbout) {
                     Row2(stringResource(R.string.version), version)
                     Row2(stringResource(R.string.app_name), stringResource(R.string.unofficial))
@@ -127,7 +127,7 @@ fun SettingsScreen(ui: UiState, vm: AppViewModel) {
         AlertDialog(
             onDismissRequest = { licence = null },
             title = { Text(name, style = Type.title) },
-            text = { Text(text, Modifier.verticalScroll(rememberScrollState()), style = Type.caption.copy(fontSize = 11.sp), fontFamily = FontFamily.Monospace) },
+            text = { Text(text, Modifier.verticalScroll(rememberScrollState()), style = Type.small, fontFamily = FontFamily.Monospace) },
             confirmButton = { TextButton(onClick = { licence = null }) { Text(stringResource(R.string.close)) } })
     }
 }
@@ -146,6 +146,6 @@ private fun Row2(title: String, detail: String?, color: Color = Color.Unspecifie
     Column(Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
         .padding(horizontal = Space.screenInset, vertical = Space.s12)) {
         Text(title, style = Type.body, color = if (color == Color.Unspecified) p.textPrimary else color)
-        if (!detail.isNullOrBlank()) Text(detail, Modifier.padding(top = 2.dp), style = Type.label, color = p.textSecondary)
+        if (!detail.isNullOrBlank()) Text(detail, Modifier.padding(top = Space.s2), style = Type.label, color = p.textSecondary)
     }
 }

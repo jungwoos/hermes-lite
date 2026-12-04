@@ -129,7 +129,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 
 /** The widest a line of conversation gets; beyond it the column stays centred. */
-private val READING = 680.dp
+private val READING = Size.reading
 
 /** Small, Default, Big. */
 private val CHAT_SCALE = floatArrayOf(0.88f, 1f, 1.16f)
@@ -185,7 +185,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
     Scaffold(
         bottomBar = {
             // The composer floats: the transcript runs on beneath it and fades out behind this gradient.
-            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to p.surfaceBase.copy(alpha = 0f), 0.3f to p.surfaceBase)),
+            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to p.surfaceBase.copy(alpha = Alpha.clear), 0.3f to p.surfaceBase)),
                 contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = READING).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(horizontal = Space.s12).padding(top = Space.s20, bottom = Space.s8)) {
@@ -232,7 +232,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
         },
     ) { pad ->
         if (chat.items.isEmpty()) Box(Modifier.fillMaxSize().padding(pad), contentAlignment = Alignment.Center) {
-            if (ui.busy) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp, color = p.textSecondary)
+            if (ui.busy) CircularProgressIndicator(Modifier.size(Size.spinner), strokeWidth = Size.stroke, color = p.textSecondary)
             else Text(stringResource(R.string.empty_chat), style = Type.headline, color = p.textSecondary)
         }
         // Reversed so the newest row stays pinned to the bottom while a reply streams in.
@@ -255,14 +255,14 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
         LazyColumn(
             Modifier.widthIn(max = READING).fillMaxSize(), state = list, reverseLayout = true,
-            contentPadding = PaddingValues(start = Space.s16, end = Space.s16, top = pad.calculateTopPadding() + 64.dp, bottom = pad.calculateBottomPadding()),
+            contentPadding = PaddingValues(start = Space.s16, end = Space.s16, top = pad.calculateTopPadding() + Size.bar, bottom = pad.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(Space.s16),
         ) {
             if (chat.running && chat.items.lastOrNull() !is AssistantMsg) item(key = "working") { Working(Modifier.animateItem()) }
             itemsIndexed(chat.items.asReversed(), key = { i, _ -> chat.items.size - 1 - i - chat.prepended }) { _, item -> ItemRow(item, Modifier.animateItem()) }
             if (ui.loadingEarlier) item(key = "earlier") {
                 Box(Modifier.fillMaxWidth().padding(vertical = Space.s8), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 1.5.dp, color = p.textSecondary)
+                    CircularProgressIndicator(Modifier.size(Size.spinnerSm), strokeWidth = Size.strokeThin, color = p.textSecondary)
                 }
             }
         }
@@ -270,13 +270,13 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
         }
         // No bar across the top: back, the title and the actions float as separate buttons over the transcript,
         // which fades out behind them.
-        Box(Modifier.fillMaxWidth().height(pad.calculateTopPadding() + 72.dp)
-            .background(Brush.verticalGradient(0.45f to p.surfaceBase, 1f to p.surfaceBase.copy(alpha = 0f))))
+        Box(Modifier.fillMaxWidth().height(pad.calculateTopPadding() + Size.topFade)
+            .background(Brush.verticalGradient(0.45f to p.surfaceBase, 1f to p.surfaceBase.copy(alpha = Alpha.clear))))
         Row(Modifier.fillMaxWidth().padding(top = pad.calculateTopPadding() + Space.s8, start = Space.s12, end = Space.s12),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
             // Back and the title are one button: the chevron says where a tap on the name leads.
             Box(Modifier.weight(1f)) {
-                Row(Modifier.minimumInteractiveComponentSize().heightIn(min = 40.dp).floating().clickable(enabled = !paneOfTwo, onClickLabel = stringResource(R.string.back), onClick = vm::closeChat)
+                Row(Modifier.minimumInteractiveComponentSize().heightIn(min = Size.control).floating().clickable(enabled = !paneOfTwo, onClickLabel = stringResource(R.string.back), onClick = vm::closeChat)
                     .padding(start = if (paneOfTwo) Space.s16 else Space.s6, end = Space.s16), verticalAlignment = Alignment.CenterVertically) {
                     if (!paneOfTwo) {
                         Icon(painterResource(R.drawable.ic_caret_left), null, tint = p.textPrimary)
@@ -286,13 +286,13 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
                         overflow = TextOverflow.Ellipsis, style = Type.labelStrong)
                 }
             }
-            if (ui.isBot) Box(Modifier.minimumInteractiveComponentSize().heightIn(min = 40.dp).floating().clickable(onClickLabel = stringResource(R.string.new_session), onClick = vm::newSessionWithBot)
+            if (ui.isBot) Box(Modifier.minimumInteractiveComponentSize().heightIn(min = Size.control).floating().clickable(onClickLabel = stringResource(R.string.new_session), onClick = vm::newSessionWithBot)
                 .padding(horizontal = Space.s16), contentAlignment = Alignment.Center) { Text(stringResource(R.string.new_action), style = Type.labelStrong) }
             if (ui.attached && !ui.isBot) Box {
                 val moreLabel = stringResource(R.string.more)
                 var menu by remember { mutableStateOf(false) }
-                Box(Modifier.minimumInteractiveComponentSize().size(40.dp).floating().clickable(role = Role.Button, onClickLabel = stringResource(R.string.more)) { menu = true }.semantics { contentDescription = moreLabel },
-                    contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_dots), null, Modifier.size(20.dp), tint = p.textPrimary) }
+                Box(Modifier.minimumInteractiveComponentSize().size(Size.control).floating().clickable(role = Role.Button, onClickLabel = stringResource(R.string.more)) { menu = true }.semantics { contentDescription = moreLabel },
+                    contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_dots), null, Modifier.size(Size.icon), tint = p.textPrimary) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.rename), style = Type.body) }, onClick = { menu = false; renaming = true })
                 }
@@ -305,7 +305,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
         val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding() + Space.s4, end = Space.s16), contentAlignment = Alignment.BottomEnd) {
             AnimatedVisibility(away, enter = scaleIn(tween(Motion.standard)) + fadeIn(), exit = scaleOut(tween(Motion.quick)) + fadeOut()) {
-                Box(Modifier.minimumInteractiveComponentSize().size(40.dp).floating().semantics { contentDescription = latestLabel }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.latest)) { scope.launch { list.animateScrollToItem(0) } },
+                Box(Modifier.minimumInteractiveComponentSize().size(Size.control).floating().semantics { contentDescription = latestLabel }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.latest)) { scope.launch { list.animateScrollToItem(0) } },
                     contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_caret_down), null, tint = p.textPrimary) }
             }
         }
@@ -329,10 +329,10 @@ private fun ItemRow(item: Item, modifier: Modifier) {
     when (item) {
         is UserMsg -> Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(Space.s6)) {
             item.attachments.forEach { name ->
-                Text(name, Modifier.widthIn(max = 240.dp).clip(RoundedCornerShape(Radius.sm)).background(p.surfaceMuted)
+                Text(name, Modifier.widthIn(max = Size.attachmentMax).clip(RoundedCornerShape(Radius.sm)).background(p.surfaceMuted)
                     .padding(horizontal = Space.s12, vertical = Space.s6), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.label, color = p.textSecondary)
             }
-            if (item.text.isNotBlank()) Text(item.text, Modifier.widthIn(max = 300.dp).clip(RoundedCornerShape(Radius.lg))
+            if (item.text.isNotBlank()) Text(item.text, Modifier.widthIn(max = Size.bubbleMax).clip(RoundedCornerShape(Radius.lg))
                 .background(p.surfaceMuted).padding(horizontal = Space.s16, vertical = Space.s12), style = Type.body)
         }
         is AssistantMsg -> Markdown(item.text, modifier = modifier.fillMaxWidth())
@@ -347,13 +347,13 @@ private fun ItemRow(item: Item, modifier: Modifier) {
             }
         }
         is ToolCall -> { val toolState = stringResource(if (item.done) R.string.done else R.string.running); Row(modifier.fillMaxWidth().semantics(mergeDescendants = true) { stateDescription = toolState }, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.size(Size.iconSm), contentAlignment = Alignment.Center) {
                 Crossfade(item.done, animationSpec = tween(Motion.standard), label = "tool") { done ->
-                    if (done) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(14.dp), tint = p.textSecondary)
+                    if (done) Icon(painterResource(R.drawable.ic_check), null, Modifier.size(Size.iconXs), tint = p.textSecondary)
                     else {
                         val pulse by rememberInfiniteTransition(label = "tool")
                             .animateFloat(0.25f, 1f, infiniteRepeatable(tween(700), RepeatMode.Reverse), label = "pulse")
-                        Box(Modifier.size(7.dp).alpha(pulse).clip(CircleShape).background(p.actionPrimary))
+                        Box(Modifier.size(Size.dot).alpha(pulse).clip(CircleShape).background(p.actionPrimary))
                     }
                 }
             }
@@ -400,9 +400,9 @@ private fun Composer(
             Row(Modifier.padding(bottom = Space.s8).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
                 attachments.forEach { a ->
                     Row(Modifier.clip(RoundedCornerShape(Radius.sm)).background(p.surfaceMuted).padding(start = Space.s12), verticalAlignment = Alignment.CenterVertically) {
-                        Text(a.name, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.label)
+                        Text(a.name, Modifier.widthIn(max = Size.chipMax), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.label)
                         IconButton(onClick = { onDetach(a) }) {
-                            Icon(painterResource(R.drawable.ic_x), stringResource(R.string.remove), Modifier.size(16.dp), tint = p.textSecondary)
+                            Icon(painterResource(R.drawable.ic_x), stringResource(R.string.remove), Modifier.size(Size.iconSm), tint = p.textSecondary)
                         }
                     }
                 }
@@ -411,11 +411,11 @@ private fun Composer(
         val attachLabel = stringResource(R.string.attach)
         Row(verticalAlignment = Alignment.Bottom) {
             if (onAttach != null) {
-                Box(Modifier.size(48.dp).clip(CircleShape).semantics { contentDescription = attachLabel }.clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.attach)) { picker.launch(arrayOf("*/*")) },
+                Box(Modifier.size(Touch.min).clip(CircleShape).semantics { contentDescription = attachLabel }.clickable(enabled = enabled, role = Role.Button, onClickLabel = stringResource(R.string.attach)) { picker.launch(arrayOf("*/*")) },
                     contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_plus), null, tint = p.textSecondary) }
                 Spacer(Modifier.width(Space.s4))
             }
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(24.dp)).background(p.surfaceMuted)
+            Box(Modifier.weight(1f).heightIn(min = Touch.min).clip(RoundedCornerShape(Radius.composer)).background(p.surfaceMuted)
                 .padding(horizontal = Space.s20, vertical = Space.s12), contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) Text(hint, style = Type.body, color = p.textSecondary)
                 BasicTextField(text, { text = it }, Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
@@ -433,7 +433,7 @@ private fun Composer(
             val active = enabled && (stop || ready)
             val fill by animateColorAsState(if (active) p.actionPrimary else p.surfaceMuted, tween(Motion.quick), label = "send fill")
             Box(
-                Modifier.size(48.dp).clip(CircleShape).background(fill)
+                Modifier.size(Touch.min).clip(CircleShape).background(fill)
                     .semantics { contentDescription = sendStopLabel }
                     .clickable(enabled = active, role = Role.Button, onClickLabel = stringResource(if (stop) R.string.stop else R.string.send)) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -451,7 +451,7 @@ private fun Composer(
                     (scaleIn(tween(Motion.quick), initialScale = 0.6f) + fadeIn(tween(Motion.quick))) togetherWith
                         (scaleOut(tween(Motion.quick), targetScale = 0.6f) + fadeOut(tween(Motion.quick)))
                 }) { isStop ->
-                    if (isStop) Box(Modifier.size(14.dp).clip(RoundedCornerShape(3.dp)).background(p.textOnAction))
+                    if (isStop) Box(Modifier.size(Size.iconXs).clip(RoundedCornerShape(Radius.dot)).background(p.textOnAction))
                     else Icon(painterResource(R.drawable.ic_caret_up), null, tint = if (active) p.textOnAction else p.textSecondary)
                 }
             }

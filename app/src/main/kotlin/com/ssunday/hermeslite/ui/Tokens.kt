@@ -15,7 +15,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.Size as GeoSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -35,25 +35,28 @@ class Palette(
     val surfaceBase: Color, val surfaceMuted: Color, val borderSubtle: Color, val borderControl: Color,
     /** Figma `child/1..4`: one calm hue per person; here, per bot. */
     val accents: List<Color>,
+    val shadowAmbient: Color, val shadowSpot: Color,
 )
 
 val LightPalette = Palette(
     textPrimary = Color(0xFF1F2328), textSecondary = Color(0xFF5A5F67), textOnAction = Color(0xFFFFFFFF),
     actionPrimary = Color(0xFF1F2328), statusUrgent = Color(0xFFC43C3C), markHighlight = Color(0xFFFFE45C),
     surfaceBase = Color(0xFFFFFFFF), surfaceMuted = Color(0xFFF2F1EE), borderSubtle = Color(0xFFE9E6DF), borderControl = Color(0xFF848689),
-    accents = listOf(Color(0xFF3B6FE0), Color(0xFF24835F), Color(0xFF9A3BBB), Color(0xFFA8571A)))
+    accents = listOf(Color(0xFF3B6FE0), Color(0xFF24835F), Color(0xFF9A3BBB), Color(0xFFA8571A)),
+    shadowAmbient = Color.Black.copy(alpha = 0.10f), shadowSpot = Color.Black.copy(alpha = 0.16f))
 
 val DarkPalette = Palette(
     textPrimary = Color(0xFFECEDEF), textSecondary = Color(0xFFA1A6AE), textOnAction = Color(0xFF141518),
     actionPrimary = Color(0xFFECEDEF), statusUrgent = Color(0xFFFF7B73), markHighlight = Color(0xFF6B5A00),
     surfaceBase = Color(0xFF141518), surfaceMuted = Color(0xFF232529), borderSubtle = Color(0xFF303338), borderControl = Color(0xFF5A5E66),
-    accents = listOf(Color(0xFF7FA3F5), Color(0xFF5DC79A), Color(0xFFC98BE0), Color(0xFFE39A5E)))
+    accents = listOf(Color(0xFF7FA3F5), Color(0xFF5DC79A), Color(0xFFC98BE0), Color(0xFFE39A5E)),
+    shadowAmbient = Color.Black.copy(alpha = 0.10f), shadowSpot = Color.Black.copy(alpha = 0.16f))
 
 val LocalPalette = staticCompositionLocalOf { LightPalette }
 
 object Space {
     val s2 = 2.dp; val s4 = 4.dp; val s6 = 6.dp; val s8 = 8.dp; val s12 = 12.dp
-    val s16 = 16.dp; val s20 = 20.dp; val s24 = 24.dp; val screenInset = 20.dp
+    val s11 = 11.dp; val s16 = 16.dp; val s20 = 20.dp; val s24 = 24.dp; val s32 = 32.dp; val s40 = 40.dp; val screenInset = 20.dp
 }
 
 /** Fixed measures of the Company screen: breakpoint, columns, org chart strokes (dp values; dashes are on/off lengths). */
@@ -65,12 +68,28 @@ object Dim {
 }
 
 /** Opacities for tinted fills. */
-object Alpha { const val chip = 0.14f }
+/** [chip] is the accent tint behind avatars and chips; [clear] is the transparent end of a fade. */
+object Alpha { const val chip = 0.14f; const val clear = 0f }
 
 /** Minimum touch target (accessibility). */
 object Touch { val min = 48.dp }
 
-object Radius { val xs = 4.dp; val sm = 10.dp; val md = 14.dp; val lg = 20.dp }
+object Radius { val dot = 3.dp; val xs = 4.dp; val sm = 10.dp; val md = 14.dp; val lg = 20.dp; val composer = 24.dp; val pill = 28.dp }
+
+/** Shadow depth of floating bars and buttons. */
+object Elevation { val floating = 12.dp }
+
+/** Control, icon, indicator, bar and max-width measures. Values are the ones the screens used before they were named. */
+object Size {
+    val control = 40.dp; val controlLg = 44.dp; val avatarRing = 52.dp; val buttonMin = 52.dp
+    val iconXs = 14.dp; val iconSm = 16.dp; val icon = 20.dp; val iconLg = 22.dp
+    val spinnerSm = 18.dp; val spinner = 24.dp; val dot = 7.dp
+    val stroke = 2.dp; val strokeThin = 1.5.dp
+    val bar = 64.dp; val nav = 56.dp; val navPadH = 11.dp; val railNav = 212.dp; val topFade = 72.dp; val listTopInset = 96.dp
+    val rail = 72.dp; val listNarrow = 264.dp; val listWide = 300.dp; val wideBreakpoint = 800.dp; val labelBreakpoint = 340.dp
+    val reading = 680.dp; val bubbleMax = 300.dp; val attachmentMax = 240.dp; val chipMax = 160.dp
+    val formMax = 420.dp; val settingsMax = 600.dp
+}
 
 /** Durations in ms. Quick: a control changing state. Standard: something entering. Slow: a screen. */
 object Motion { const val quick = 150; const val standard = 250; const val slow = 400 }
@@ -89,6 +108,7 @@ object Type {
     val bodyStrong = TextStyle(fontFamily = Pretendard, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.1).sp)
     val label = TextStyle(fontFamily = Pretendard, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Normal)
     val labelStrong = TextStyle(fontFamily = Pretendard, fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium)
+    val small = TextStyle(fontFamily = Pretendard, fontSize = 11.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)
     val caption = TextStyle(fontFamily = Pretendard, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal)
 }
 
@@ -98,14 +118,14 @@ object Type {
  */
 fun Modifier.highlighter(color: Color, fraction: Float = 1f) = drawBehind {
     val height = size.height * 0.42f
-    drawRect(color.copy(alpha = 0.85f), Offset(0f, size.height - height), Size(size.width * fraction, height))
+    drawRect(color.copy(alpha = 0.85f), Offset(0f, size.height - height), GeoSize(size.width * fraction, height))
 }
 
 @Composable
 fun Wordmark(style: TextStyle = Type.display) {
     Row {
         Text("Hermes ", style = style)
-        Text("Lite", Modifier.highlighter(LocalPalette.current.markHighlight).padding(horizontal = 2.dp), style = style)
+        Text("Lite", Modifier.highlighter(LocalPalette.current.markHighlight).padding(horizontal = Space.s2), style = style)
     }
 }
 

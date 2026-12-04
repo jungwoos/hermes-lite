@@ -53,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.heightIn
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.R
@@ -171,7 +172,7 @@ private fun ConnectScreen(ui: UiState, onConnect: (String, String, String) -> Un
         }
         Spacer(Modifier.height(Space.s24))
         Button(
-            onClick = { onConnect(address, user, pass) }, Modifier.fillMaxWidth().height(52.dp), shape = shape,
+            onClick = { onConnect(address, user, pass) }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = shape,
             enabled = !ui.busy && address.isNotBlank() && user.isNotBlank() && pass.isNotEmpty(),
         ) {
             if (ui.busy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = p.textOnAction)

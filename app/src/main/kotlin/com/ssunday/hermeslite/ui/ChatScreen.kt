@@ -105,6 +105,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.minimumInteractiveComponentSize
 import com.mikepenz.markdown.m3.Markdown
 import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.Attachment
@@ -275,7 +276,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.s8)) {
             // Back and the title are one button: the chevron says where a tap on the name leads.
             Box(Modifier.weight(1f)) {
-                Row(Modifier.height(40.dp).floating().clickable(enabled = !paneOfTwo, onClickLabel = stringResource(R.string.back), onClick = vm::closeChat)
+                Row(Modifier.minimumInteractiveComponentSize().heightIn(min = 40.dp).floating().clickable(enabled = !paneOfTwo, onClickLabel = stringResource(R.string.back), onClick = vm::closeChat)
                     .padding(start = if (paneOfTwo) Space.s16 else Space.s6, end = Space.s16), verticalAlignment = Alignment.CenterVertically) {
                     if (!paneOfTwo) {
                         Icon(painterResource(R.drawable.ic_caret_left), null, tint = p.textPrimary)
@@ -285,12 +286,12 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
                         overflow = TextOverflow.Ellipsis, style = Type.labelStrong)
                 }
             }
-            if (ui.isBot) Box(Modifier.height(40.dp).floating().clickable(onClickLabel = stringResource(R.string.new_session), onClick = vm::newSessionWithBot)
+            if (ui.isBot) Box(Modifier.minimumInteractiveComponentSize().heightIn(min = 40.dp).floating().clickable(onClickLabel = stringResource(R.string.new_session), onClick = vm::newSessionWithBot)
                 .padding(horizontal = Space.s16), contentAlignment = Alignment.Center) { Text(stringResource(R.string.new_action), style = Type.labelStrong) }
             if (ui.attached && !ui.isBot) Box {
                 val moreLabel = stringResource(R.string.more)
                 var menu by remember { mutableStateOf(false) }
-                Box(Modifier.size(40.dp).floating().clickable(role = Role.Button, onClickLabel = stringResource(R.string.more)) { menu = true }.semantics { contentDescription = moreLabel },
+                Box(Modifier.minimumInteractiveComponentSize().size(40.dp).floating().clickable(role = Role.Button, onClickLabel = stringResource(R.string.more)) { menu = true }.semantics { contentDescription = moreLabel },
                     contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_dots), null, Modifier.size(20.dp), tint = p.textPrimary) }
                 DropdownMenu(menu, { menu = false }) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.rename), style = Type.body) }, onClick = { menu = false; renaming = true })
@@ -304,7 +305,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
         val away by remember { derivedStateOf { list.firstVisibleItemIndex > 1 } }
         Box(Modifier.fillMaxSize().padding(bottom = pad.calculateBottomPadding() + Space.s4, end = Space.s16), contentAlignment = Alignment.BottomEnd) {
             AnimatedVisibility(away, enter = scaleIn(tween(Motion.standard)) + fadeIn(), exit = scaleOut(tween(Motion.quick)) + fadeOut()) {
-                Box(Modifier.size(40.dp).floating().semantics { contentDescription = latestLabel }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.latest)) { scope.launch { list.animateScrollToItem(0) } },
+                Box(Modifier.minimumInteractiveComponentSize().size(40.dp).floating().semantics { contentDescription = latestLabel }.clickable(role = Role.Button, onClickLabel = stringResource(R.string.latest)) { scope.launch { list.animateScrollToItem(0) } },
                     contentAlignment = Alignment.Center) { Icon(painterResource(R.drawable.ic_caret_down), null, tint = p.textPrimary) }
             }
         }
@@ -339,7 +340,7 @@ private fun ItemRow(item: Item, modifier: Modifier) {
             var open by rememberSaveable { mutableStateOf(false) }
             val thinkingLabel = stringResource(R.string.thinking)
             val stateLabel = stringResource(if (open) R.string.expanded else R.string.collapsed)
-            Column(modifier.fillMaxWidth().clip(RoundedCornerShape(Radius.xs)).clickable(role = Role.Button) { open = !open }
+            Column(modifier.fillMaxWidth().minimumInteractiveComponentSize().clip(RoundedCornerShape(Radius.xs)).clickable(role = Role.Button) { open = !open }
                 .semantics { contentDescription = thinkingLabel; stateDescription = stateLabel }.animateContentSize(tween(Motion.standard))) {
                 Text(stringResource(R.string.thinking) + if (open) "  –" else "  +", style = Type.labelStrong, color = p.textSecondary)
                 if (open) Text(item.text, Modifier.padding(top = Space.s6), style = Type.label, color = p.textSecondary)
@@ -400,7 +401,7 @@ private fun Composer(
                 attachments.forEach { a ->
                     Row(Modifier.clip(RoundedCornerShape(Radius.sm)).background(p.surfaceMuted).padding(start = Space.s12), verticalAlignment = Alignment.CenterVertically) {
                         Text(a.name, Modifier.widthIn(max = 160.dp), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.label)
-                        IconButton(onClick = { onDetach(a) }, Modifier.size(36.dp)) {
+                        IconButton(onClick = { onDetach(a) }) {
                             Icon(painterResource(R.drawable.ic_x), stringResource(R.string.remove), Modifier.size(16.dp), tint = p.textSecondary)
                         }
                     }

@@ -67,6 +67,9 @@ object Dim {
 /** Opacities for tinted fills. */
 object Alpha { const val chip = 0.14f }
 
+/** Minimum touch target (accessibility). */
+object Touch { val min = 48.dp }
+
 object Radius { val xs = 4.dp; val sm = 10.dp; val md = 14.dp; val lg = 20.dp }
 
 /** Durations in ms. Quick: a control changing state. Standard: something entering. Slow: a screen. */

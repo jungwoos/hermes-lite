@@ -98,6 +98,12 @@ class HermesClient(baseUrl: String) {
             "profile" to profile, "order" to "latest", "limit" to limit.toString(), "offset" to offset.toString(),
             "include_compacted" to "true", "inline_images" to "false"))
 
+    /** Signs in only if the address is a Hermes dashboard (reports `auth_required`); otherwise throws code -1 without sending the password. */
+    suspend fun signInIfHermes(username: String, password: String) {
+        if (status()["auth_required"] == null) throw HermesException(-1, "not a Hermes dashboard")
+        signIn(username, password)
+    }
+
     suspend fun signIn(username: String, password: String) {
         rest("POST", "auth/password-login", buildJsonObject {
             put("provider", "basic"); put("username", username); put("password", password)

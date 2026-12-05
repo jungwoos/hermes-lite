@@ -253,8 +253,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             }
             try {
                 // Only a Hermes dashboard reports this flag; never send the password to anything else.
-                if (next.status()["auth_required"] == null) throw HermesException(-1, "")
-                next.signIn(user, pass)
+                next.signInIfHermes(user, pass)
                 next.connect()
             } catch (e: Exception) {
                 next.close()

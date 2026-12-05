@@ -87,6 +87,8 @@ data class UiState(
     val isBot: Boolean = false,
     /** The chat on screen is attached to a live session on the host (so it can be renamed, for one). */
     val attached: Boolean = false,
+    /** The chat on screen belongs to a session already on the host, so it must attach before it can send. */
+    val needsAttach: Boolean = false,
     /** Which list row the open chat came from ("profile/storedId"), so a two-pane layout can mark it. */
     val openKey: String? = null,
     val settings: Boolean = false,
@@ -275,7 +277,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             sessionId = null
             val resumeId = storedId?.takeIf { _ui.value.open }
             attempts = 0
-            _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
+            _ui.update { it.copy(connected = true, busy = false, lost = false, restoring = false, attached = false, needsAttach = it.needsAttach || resumeId != null, chat = it.chat.copy(running = false, ask = null)) }
             refresh()
             // After the process was killed nothing is open; bring back the chat that was.
             chatToRestore(saved[SAVED_CHAT], _ui.value.open)?.let { r ->
@@ -286,7 +288,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             if (resumeId != null) launch {
                 // attachStored writes the history position, so check before it and again before land(): another chat may have opened meanwhile.
                 if (!sameChat(resumed, opened)) return@launch
-                runCatching { val (snapshot, history) = attachStored(next, resumeId, profile); if (sameChat(resumed, opened)) land(snapshot, history) }.onFailure { Log.w("HermesLite", "resume after reconnect", it) }
+                runCatching { val (snapshot, history) = attachStored(next, resumeId, profile); if (sameChat(resumed, opened)) land(snapshot, history) }.onFailure { Log.w("HermesLite", "resume after reconnect", it); if (sameChat(resumed, opened)) _ui.update { s -> s.copy(lost = true) } }
             }
             if (sharedWhileAway) { sharedWhileAway = false; if (!_ui.value.open) newChat() }
             try {
@@ -466,7 +468,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         historyIds.clear()
         val cached = key?.let { seen[it] }
         // Picking a chat leaves settings, which may be showing in the same pane.
-        _ui.update { it.copy(open = true, settings = false, profile = profile, modelOptions = null, modelPick = null, openKey = key, chatName = name, isBot = isBot, attached = false, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
+        _ui.update { it.copy(open = true, settings = false, profile = profile, modelOptions = null, modelPick = null, openKey = key, chatName = name, isBot = isBot, attached = false, needsAttach = attach != null, busy = attach != null && cached == null, hasEarlier = false, loadingEarlier = false,
             chat = cached?.copy(running = false, ask = null) ?: ChatState()) }
         loadModelOptions(c, mine)
         if (attach == null) return
@@ -514,7 +516,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         storedId = null
         saved.remove<String>(SAVED_CHAT)
         // The rows stay while the screen slides away; open() clears them. The turn itself goes on at the host.
-        _ui.update { it.copy(open = false, openKey = null, busy = false, attached = false, chat = it.chat.copy(running = false, ask = null)) }
+        _ui.update { it.copy(open = false, openKey = null, busy = false, attached = false, needsAttach = false, chat = it.chat.copy(running = false, ask = null)) }
         refresh()
     }
 
@@ -576,6 +578,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun send(message: String) {
         val c = client ?: return
+        _ui.value.let { if (!canSend(it.lost, it.needsAttach, it.attached)) return }
         val files = _ui.value.pending
         val mine = opened
         _ui.update { it.copy(pending = emptyList(), chat = it.chat.copy(items = it.chat.items + UserMsg(message, files.map { f -> f.name }), running = true)) }

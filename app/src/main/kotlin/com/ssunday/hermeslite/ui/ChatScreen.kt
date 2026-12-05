@@ -115,6 +115,7 @@ import com.ssunday.hermeslite.AppViewModel
 import com.ssunday.hermeslite.Attachment
 import com.ssunday.hermeslite.R
 import com.ssunday.hermeslite.UiState
+import com.ssunday.hermeslite.canSend
 import com.ssunday.hermeslite.chat.Approval
 import com.ssunday.hermeslite.chat.Ask
 import com.ssunday.hermeslite.chat.AssistantMsg
@@ -228,7 +229,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
                 ModelProfileChips(ui, vm)
                 Composer(
                     hint = stringResource(if (question != null) R.string.answer_hint else R.string.message_hint),
-                    running = chat.running && question == null, enabled = !ui.lost,
+                    running = chat.running && question == null, enabled = !ui.lost, canSend = canSend(ui.lost, ui.needsAttach, ui.attached),
                     draft = ui.draft, draftId = ui.draftId, attachments = if (question == null) ui.pending else emptyList(),
                     onAttach = if (question == null) vm::attach else null, onDetach = vm::detach,
                     onSend = { if (question != null) pick(it) else vm.send(it) }, onStop = vm::stop)
@@ -390,7 +391,7 @@ private fun AskCard(title: String, body: String, code: String, actions: @Composa
 
 @Composable
 private fun Composer(
-    hint: String, running: Boolean, enabled: Boolean, draft: String, draftId: Int, attachments: List<Attachment>,
+    hint: String, running: Boolean, enabled: Boolean, canSend: Boolean, draft: String, draftId: Int, attachments: List<Attachment>,
     onAttach: ((List<Uri>) -> Unit)?, onDetach: (Attachment) -> Unit, onSend: (String) -> Unit, onStop: () -> Unit,
 ) {
     val p = LocalPalette.current
@@ -425,7 +426,7 @@ private fun Composer(
                 if (text.isEmpty()) Text(hint, style = Type.body, color = p.textSecondary)
                 BasicTextField(text, { text = it }, Modifier.fillMaxWidth().semantics { contentDescription = hint }.onPreviewKeyEvent { e ->
                     // With a hardware keyboard, Enter sends and Shift+Enter breaks the line. The on-screen keyboard never reports this key.
-                    if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed && enabled && (text.isNotBlank() || attachments.isNotEmpty())) {
+                    if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed && enabled && canSend && (text.isNotBlank() || attachments.isNotEmpty())) {
                         onSend(text.trim()); text = ""; true
                     } else false
                 }, enabled = enabled, maxLines = 6,
@@ -435,7 +436,7 @@ private fun Composer(
             val ready = text.isNotBlank() || attachments.isNotEmpty()
             val stop = running && !ready
             val sendStopLabel = stringResource(if (stop) R.string.stop else R.string.send)
-            val active = enabled && (stop || ready)
+            val active = enabled && (stop || (ready && canSend))
             val fill by animateColorAsState(if (active) p.actionPrimary else p.surfaceMuted, tween(Motion.quick), label = "send fill")
             Box(
                 Modifier.size(Touch.min).clip(CircleShape).background(fill)

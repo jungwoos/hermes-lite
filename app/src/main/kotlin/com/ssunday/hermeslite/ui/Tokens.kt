@@ -92,7 +92,7 @@ object Size {
     val bar = 64.dp; val nav = 56.dp; val navPadH = 11.dp; val railNav = 212.dp; val topFade = 72.dp; val listTopInset = 96.dp
     val rail = 72.dp; val listNarrow = 264.dp; val listWide = 300.dp; val wideBreakpoint = 800.dp; val labelBreakpoint = 340.dp
     val reading = 680.dp; val bubbleMax = 300.dp; val attachmentMax = 240.dp; val chipMax = 160.dp
-    val formMax = 420.dp; val settingsMax = 600.dp
+    val askCodeMax = 132.dp; val formMax = 420.dp; val settingsMax = 600.dp
 }
 
 /** Durations in ms. Quick: a control changing state. Standard: something entering. Slow: a screen. */

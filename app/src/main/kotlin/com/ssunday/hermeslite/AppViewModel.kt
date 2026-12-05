@@ -72,6 +72,8 @@ data class UiState(
     val connected: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
+    /** The last session delete failed; shown above the session list until the next refresh. */
+    val deleteError: String? = null,
     val lost: Boolean = false,
     /** Signing in with the saved password at launch; the connect form stays hidden meanwhile. */
     val restoring: Boolean = false,
@@ -225,11 +227,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private fun text(id: Int) = getApplication<Application>().getString(id)
+    private fun say(n: NoticeText) = n.raw ?: if (n.arg != null) getApplication<Application>().getString(n.id, n.arg) else text(n.id)
     private fun chat(change: ChatState.() -> ChatState) = _ui.update { it.copy(chat = it.chat.change()) }
     /** [mine] is the opened generation the failing call started under; a late failure from another chat is dropped. */
     private fun fail(e: Exception, mine: Int = opened) {
         if (!sameChat(mine, opened)) return
-        chat { copy(items = items + Notice(e.message ?: text(R.string.err_unreachable)), running = false) }
+        chat { copy(items = items + Notice(say(noticeFor(e))), running = false) }
     }
 
     /** Signs in again with the saved password, if there is one. */
@@ -304,9 +307,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     /** Reloads the home lists: every profile as a bot, and the recent sessions of all of them, newest first. */
-    fun refresh() {
+    fun refresh(keepDeleteError: Boolean = false) {
         val c = client ?: return
-        _ui.update { it.copy(refreshing = true) }
+        _ui.update { it.copy(refreshing = true, deleteError = if (keepDeleteError) it.deleteError else null) }
         viewModelScope.launch {
             val bots = runCatching {
                 val rows = (c.call("profiles.list", buildJsonObject { put("include_sessions", true) }) as JsonObject)["profiles"] as? JsonArray
@@ -545,13 +548,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun imageBase64(a: Attachment): String {
         val resolver = getApplication<Application>().contentResolver
         fun <T> read(block: (java.io.InputStream) -> T): T =
-            (resolver.openInputStream(a.uri) ?: throw IOException(getApplication<Application>().getString(R.string.err_unreadable, a.name))).use(block)
+            (resolver.openInputStream(a.uri) ?: throw UserFacingException(getApplication<Application>().getString(R.string.err_unreadable, a.name))).use(block)
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         read { BitmapFactory.decodeStream(it, null, bounds) }
         var sample = 1
         while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 2 * MAX_IMAGE_SIDE) sample *= 2
         var bitmap = read { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
-            ?: throw IOException(getApplication<Application>().getString(R.string.err_unreadable, a.name))
+            ?: throw UserFacingException(getApplication<Application>().getString(R.string.err_unreadable, a.name))
         val turn = when (read { ExifInterface(it).getAttributeInt(ExifInterface.TAG_ORIENTATION, 0) }) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f
             ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> 0f
@@ -566,11 +569,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     private fun fileDataUrl(a: Attachment): String {
         val app = getApplication<Application>()
-        val bytes = (app.contentResolver.openInputStream(a.uri) ?: throw IOException(app.getString(R.string.err_unreadable, a.name))).use {
+        val bytes = (app.contentResolver.openInputStream(a.uri) ?: throw UserFacingException(app.getString(R.string.err_unreadable, a.name))).use {
             // shortcut: a file rides in one socket frame, so it is capped; upgrade to the multipart
             // /api/chat/file-upload route when people need bigger files.
             val head = it.readUpTo(MAX_FILE_BYTES + 1)
-            if (head.size > MAX_FILE_BYTES) throw IOException(app.getString(R.string.err_too_large, a.name))
+            if (head.size > MAX_FILE_BYTES) throw UserFacingException(app.getString(R.string.err_too_large, a.name))
             head
         }
         return "data:${a.mime};base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
@@ -637,10 +640,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun delete(row: SessionRow) {
         val c = client ?: return
+        _ui.update { it.copy(deleteError = null) }
         viewModelScope.launch {
             runCatching { c.call("session.delete", buildJsonObject { put("session_id", row.id); put("profile", row.profile) }) }
-                .onFailure { Log.w("HermesLite", "session.delete", it) }
-            refresh()
+                .onFailure { Log.w("HermesLite", "session.delete", it); _ui.update { s -> s.copy(deleteError = text(R.string.err_delete)) } }
+            refresh(keepDeleteError = true)
         }
     }
 

@@ -282,8 +282,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 open(r.profile, r.name, r.isBot, key = r.profile + "/" + r.storedId) { attachStored(it, r.storedId, r.profile) }
             }
             // The chat that was open when the socket dropped picks up where the host now is.
+            val resumed = opened
             if (resumeId != null) launch {
-                runCatching { val (snapshot, history) = attachStored(next, resumeId, profile); land(snapshot, history) }.onFailure { Log.w("HermesLite", "resume after reconnect", it) }
+                // attachStored writes the history position, so check before it and again before land(): another chat may have opened meanwhile.
+                if (!sameChat(resumed, opened)) return@launch
+                runCatching { val (snapshot, history) = attachStored(next, resumeId, profile); if (sameChat(resumed, opened)) land(snapshot, history) }.onFailure { Log.w("HermesLite", "resume after reconnect", it) }
             }
             if (sharedWhileAway) { sharedWhileAway = false; if (!_ui.value.open) newChat() }
             try {

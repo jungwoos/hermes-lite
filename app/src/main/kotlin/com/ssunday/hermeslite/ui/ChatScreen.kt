@@ -40,6 +40,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -59,6 +61,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -372,6 +375,7 @@ private fun ItemRow(item: Item, modifier: Modifier) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AskCard(title: String, body: String, code: String, actions: @Composable () -> Unit) {
     val p = LocalPalette.current
@@ -380,11 +384,11 @@ private fun AskCard(title: String, body: String, code: String, actions: @Composa
     ) {
         Text(title, Modifier.semantics { heading() }, style = Type.bodyStrong)
         if (body.isNotBlank()) Text(body, Modifier.padding(top = Space.s4), style = Type.label, color = p.textSecondary)
-        if (code.isNotBlank()) Text(code, Modifier.padding(top = Space.s8).fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
-            .background(p.surfaceBase).padding(Space.s12), maxLines = 6, overflow = TextOverflow.Ellipsis,
+        if (code.isNotBlank()) Text(code, Modifier.padding(top = Space.s8).fillMaxWidth().heightIn(max = Size.askCodeMax).clip(RoundedCornerShape(Radius.sm))
+            .background(p.surfaceBase).verticalScroll(rememberScrollState()).padding(Space.s12),
             style = Type.label, fontFamily = FontFamily.Monospace)
-        Row(Modifier.padding(top = Space.s12).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(Space.s8),
-            verticalAlignment = Alignment.CenterVertically) { actions() }
+        FlowRow(Modifier.padding(top = Space.s12), horizontalArrangement = Arrangement.spacedBy(Space.s8),
+            verticalArrangement = Arrangement.spacedBy(Space.s8), itemVerticalAlignment = Alignment.CenterVertically) { actions() }
     }
 }
 

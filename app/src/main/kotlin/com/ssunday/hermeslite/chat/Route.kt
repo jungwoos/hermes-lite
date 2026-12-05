@@ -11,18 +11,24 @@ sealed interface Route {
     data object Reduce : Route
     /** A request in our session that we cannot answer: tell the server no. */
     data class Refuse(val id: String) : Route
+    /** A window-only request the server asked us to decline (declines_not_shown). */
+    data class Decline(val id: String) : Route
     /** Not ours (another window may own it), or nothing to do. */
     data object Ignore : Route
 }
 
+private val WINDOW_ONLY = setOf("preview.read", "preview.act", "terminal.read", "window.read", "tour")
+
 /** Decides where [frame] goes for the chat open on [sessionId]. Pure. */
-fun route(frame: Frame, sessionId: String?): Route {
+fun route(frame: Frame, sessionId: String?, declines: Boolean = false): Route {
     val sid = when (frame) {
         is Frame.Event -> frame.sessionId
         is Frame.ServerRequest -> frame.params["session_id"].str()
         is Frame.Reply -> null
     }
     val mine = sid != null && sid == sessionId
+    // Never for sudo/secret/vault: the server would put the error text in the password slot.
+    if (declines && frame is Frame.ServerRequest && frame.method in WINDOW_ONLY) return Route.Decline(frame.id)
     if (frame is Frame.ServerRequest && !(mine && frame.method in setOf("approval", "clarify"))) {
         // Only refuse what is ours to answer; another window may own another session's request.
         return if (mine) Route.Refuse(frame.id) else Route.Ignore

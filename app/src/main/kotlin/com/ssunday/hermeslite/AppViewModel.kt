@@ -296,9 +296,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private fun onFrame(from: HermesClient, frame: Frame) {
-        when (val r = route(frame, sessionId)) {
+        when (val r = route(frame, sessionId, from.declines)) {
             is Route.Reduce -> chat { reduce(frame) }
             is Route.Refuse -> from.refuse(r.id)
+            is Route.Decline -> from.decline(r.id)
             Route.Ignore -> {}
         }
     }

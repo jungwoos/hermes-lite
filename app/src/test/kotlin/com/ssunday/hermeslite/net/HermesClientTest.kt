@@ -24,6 +24,12 @@ class HermesClientTest {
         assertEquals("4", bad.id); assertEquals("nope", bad.error!!["message"].str())
     }
 
+    @Test fun declinesNotShownReadsCapability() {
+        assertTrue(declinesNotShown(buildJsonObject { put("declines_not_shown", true) }))
+        assertEquals(false, declinesNotShown(buildJsonObject { put("server_requests", true) }))
+        assertEquals(false, declinesNotShown(kotlinx.serialization.json.JsonNull))
+    }
+
     @Test fun parsesServerRequest() {
         val f = parseFrame("""{"jsonrpc":"2.0","id":"r1","method":"approval.request","params":{"session_id":"s1"}}""")
         assertTrue(f is Frame.ServerRequest && f.method == "approval.request")

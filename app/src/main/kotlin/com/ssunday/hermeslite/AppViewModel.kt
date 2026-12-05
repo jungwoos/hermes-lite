@@ -459,6 +459,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val c = client ?: return
         val mine = ++opened
         this.profile = profile
+        closeRuntime()
         sessionId = null
         storedId = null
         appliedModel = null
@@ -508,8 +509,17 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         loadModelOptions(c, opened)
     }
 
+    /** Closes the runtime of the chat being left, fire and forget; the host keeps the stored chat. */
+    private fun closeRuntime() {
+        val c = client ?: return
+        val u = _ui.value
+        val id = closeOnLeave(sessionId, u.isBot, u.chat.running, u.chat.ask != null) ?: return
+        viewModelScope.launch { runCatching { c.call("session.close", buildJsonObject { put("session_id", id) }) } }
+    }
+
     fun closeChat() {
         opened++
+        closeRuntime()
         (seenKey ?: storedId?.let { "$profile/$it" })?.let { key -> if (_ui.value.chat.items.isNotEmpty()) seen[key] = _ui.value.chat }
         seenKey = null
         sessionId = null
@@ -641,7 +651,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         _ui.update { it.copy(deleteError = null) }
         viewModelScope.launch {
             runCatching { c.call("session.delete", buildJsonObject { put("session_id", row.id); put("profile", row.profile) }) }
-                .onFailure { Log.w("HermesLite", "session.delete", it); _ui.update { s -> s.copy(deleteError = text(R.string.err_delete)) } }
+                .onFailure { Log.w("HermesLite", "session.delete", it); _ui.update { s -> s.copy(deleteError = text(deleteNoticeFor(it))) } }
             refresh(keepDeleteError = true)
         }
     }

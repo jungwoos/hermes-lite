@@ -46,13 +46,13 @@ val LightPalette = Palette(
     textPrimary = Color(0xFF1F2328), textSecondary = Color(0xFF5A5F67), textOnAction = Color(0xFFFFFFFF),
     actionPrimary = Color(0xFF1F2328), statusUrgent = Color(0xFFC43C3C), markHighlight = Color(0xFFFFE45C),
     surfaceBase = Color(0xFFFFFFFF), surfaceMuted = Color(0xFFF2F1EE), borderSubtle = Color(0xFFE9E6DF), borderControl = Color(0xFF848689),
-    accents = listOf(Color(0xFF3B6FE0), Color(0xFF24835F), Color(0xFF9A3BBB), Color(0xFFA8571A)),
+    accents = listOf(Color(0xFF2760DD), Color(0xFF217756), Color(0xFF9A3BBB), Color(0xFFA15419)),
     shadowAmbient = Color.Black.copy(alpha = 0.10f), shadowSpot = Color.Black.copy(alpha = 0.16f))
 
 val DarkPalette = Palette(
     textPrimary = Color(0xFFECEDEF), textSecondary = Color(0xFFA1A6AE), textOnAction = Color(0xFF141518),
     actionPrimary = Color(0xFFECEDEF), statusUrgent = Color(0xFFFF7B73), markHighlight = Color(0xFF6B5A00),
-    surfaceBase = Color(0xFF141518), surfaceMuted = Color(0xFF232529), borderSubtle = Color(0xFF303338), borderControl = Color(0xFF5A5E66),
+    surfaceBase = Color(0xFF141518), surfaceMuted = Color(0xFF232529), borderSubtle = Color(0xFF303338), borderControl = Color(0xFF757B85),
     accents = listOf(Color(0xFF7FA3F5), Color(0xFF5DC79A), Color(0xFFC98BE0), Color(0xFFE39A5E)),
     shadowAmbient = Color.Black.copy(alpha = 0.10f), shadowSpot = Color.Black.copy(alpha = 0.16f))
 

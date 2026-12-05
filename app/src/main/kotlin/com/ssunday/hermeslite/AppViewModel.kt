@@ -315,32 +315,24 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         _ui.update { it.copy(refreshing = true, deleteError = if (keepDeleteError) it.deleteError else null) }
         viewModelScope.launch {
             val bots = runCatching {
-                val rows = (c.call("profiles.list", buildJsonObject { put("include_sessions", true) }) as JsonObject)["profiles"] as? JsonArray
-                rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
-                    val name = o["name"].str() ?: return@let null
-                    val botChat = o["canonical_session"] as? JsonObject
-                    Bot(name, o["display_name"].str()?.takeIf { it.isNotBlank() } ?: name, o["description"].str().orEmpty(),
-                        botChat?.get("preview").str().orEmpty(), botChat?.get("resolved_id").str() ?: botChat?.get("id").str())
-                } }
+                parseBots(c.call("profiles.list", buildJsonObject { put("include_sessions", true) }))
             }.onFailure { Log.w("HermesLite", "profiles.list", it) }.getOrNull()
+            if (c !== client) return@launch
             if (bots != null) _ui.update { it.copy(bots = bots) }
             // shortcut: one session.list per profile, the newest 100 of each before scheduled runs are dropped
             // (a busy cron can still crowd out older chats), searched on the device;
             // upgrade to the paged /api/sessions route and its search when lists outgrow this.
-            val profiles = bots?.map { it.name }?.ifEmpty { null } ?: listOf(DEFAULT_PROFILE)
-            val sessions = profiles.map { profile ->
+            // A failed profiles.list keeps the profiles we already know instead of shrinking to default.
+            val profiles = (bots ?: _ui.value.bots).map { it.name }.ifEmpty { listOf(DEFAULT_PROFILE) }
+            val fetched = profiles.map { profile ->
                 async {
-                    runCatching {
-                        val rows = (c.call("session.list", buildJsonObject { put("profile", profile); put("limit", 100) }) as JsonObject)["sessions"] as? JsonArray
-                        rows.orEmpty().mapNotNull { (it as? JsonObject)?.let { o ->
-                            // Scheduled and machine-made sessions are not conversations to pick up.
-                            if (o["source"].str() in setOf("cron", "kanban", "oneshot", "subagent", "tool")) return@let null
-                            SessionRow(o["resolved_id"].str() ?: o["id"].str() ?: return@let null, o["title"].str().orEmpty(),
-                                o["preview"].str().orEmpty(), (o["started_at"] as? JsonPrimitive)?.doubleOrNull ?: 0.0, profile)
-                        } }
-                    }.onFailure { Log.w("HermesLite", "session.list $profile", it) }.getOrDefault(emptyList())
+                    profile to runCatching {
+                        parseSessions(c.call("session.list", buildJsonObject { put("profile", profile); put("limit", 100) }), profile)
+                    }.onFailure { Log.w("HermesLite", "session.list $profile", it) }.getOrNull()
                 }
-            }.awaitAll().flatten().sortedByDescending { it.startedAt }
+            }.awaitAll().toMap()
+            if (c !== client) return@launch
+            val sessions = mergeSessions(_ui.value.sessions, fetched)
             _ui.update { it.copy(sessions = sessions, refreshing = false) }
         }
         loadCompany()

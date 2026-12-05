@@ -61,6 +61,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
@@ -122,7 +124,7 @@ private fun Cover(o: CompanyOverview, message: String?, top: Dp, bottom: Dp, ope
     LazyColumn(Modifier.fillMaxWidth(), contentPadding = PaddingValues(top = top, bottom = bottom, start = Space.screenInset, end = Space.screenInset),
         verticalArrangement = Arrangement.spacedBy(Space.s12)) {
         item { StatRow(o) }
-        if (message != null) item { Text(message, style = Type.label, color = p.statusUrgent) }
+        if (message != null) item { Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.label, color = p.statusUrgent) }
         needsAndWatch(o, open, details, ask)
         item { Heading(stringResource(R.string.team)) }
         items(team(o)) { r ->
@@ -167,7 +169,7 @@ private fun Expanded(o: CompanyOverview, message: String?, top: Dp, bottom: Dp, 
         LazyColumn(Modifier.width(Dim.listWidth), contentPadding = PaddingValues(top = top, bottom = bottom, start = Space.screenInset, end = Space.s8),
             verticalArrangement = Arrangement.spacedBy(Space.s12)) {
             item { Text(stringResource(R.string.company), Modifier.highlighter(p.markHighlight).padding(horizontal = Space.s2), style = Type.headline) }
-            if (message != null) item { Text(message, style = Type.label, color = p.statusUrgent) }
+            if (message != null) item { Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = Type.label, color = p.statusUrgent) }
             needsAndWatch(o, open, details, ask)
         }
         if (open != null) Box(Modifier.weight(1f).fillMaxSize().padding(top = top, bottom = bottom, end = Space.screenInset)) { DetailPane(o, open, vm, 0.dp, 0.dp, close, approve) }

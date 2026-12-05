@@ -38,6 +38,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -168,7 +171,7 @@ private fun ConnectScreen(ui: UiState, onConnect: (String, String, String) -> Un
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         ui.error?.let {
             Spacer(Modifier.height(Space.s12))
-            Text(it, color = p.statusUrgent, style = Type.label)
+            Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = p.statusUrgent, style = Type.label)
         }
         Spacer(Modifier.height(Space.s24))
         Button(

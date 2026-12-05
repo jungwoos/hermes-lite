@@ -4,6 +4,8 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -269,7 +271,7 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
         Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
             .padding(start = if (collapsed) Space.s4 else Space.s12, end = if (collapsed) Space.s4 else Space.s12, bottom = Space.s12),
             horizontalAlignment = Alignment.CenterHorizontally) {
-            if (ui.lost && !collapsed) Row(Modifier.padding(bottom = Space.s8).floating().padding(start = Space.s16, end = Space.s4), verticalAlignment = Alignment.CenterVertically) {
+            if (ui.lost && !collapsed) Row(Modifier.padding(bottom = Space.s8).floating().padding(start = Space.s16, end = Space.s4).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.lost), color = p.statusUrgent, style = Type.label)
                 TextButton(onClick = vm::reconnect, enabled = !ui.busy) { Text(stringResource(R.string.reconnect)) }
             }
@@ -283,8 +285,9 @@ fun HomeScreen(ui: UiState, vm: AppViewModel, modifier: Modifier = Modifier, pan
                 .heightIn(min = NAV).fillMaxWidth().padding(Space.s6), verticalAlignment = Alignment.CenterVertically) {
                 Icon(painterResource(R.drawable.ic_search), null, Modifier.padding(start = Space.s12).size(Size.icon), tint = p.textSecondary)
                 Box(Modifier.weight(1f).padding(horizontal = Space.s12)) {
-                    if (query.isEmpty()) Text(stringResource(R.string.search), color = p.textSecondary, style = Type.body)
-                    BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus), singleLine = true,
+                    val searchHint = stringResource(R.string.search)
+                    if (query.isEmpty()) Text(searchHint, color = p.textSecondary, style = Type.body)
+                    BasicTextField(query, { query = it }, Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = searchHint }, singleLine = true,
                         textStyle = Type.body.copy(color = p.textPrimary), cursorBrush = SolidColor(p.actionPrimary))
                 }
                 IconButton(onClick = { searching = false; query = "" }) {

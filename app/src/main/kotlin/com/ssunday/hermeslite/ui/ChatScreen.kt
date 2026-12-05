@@ -5,6 +5,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -167,7 +170,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
         AlertDialog(
             onDismissRequest = { renaming = false },
             title = { Text(stringResource(R.string.rename), style = Type.title) },
-            text = { OutlinedTextField(name, { name = it }, singleLine = true, textStyle = Type.body, shape = RoundedCornerShape(Radius.md)) },
+            text = { OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.rename)) }, singleLine = true, textStyle = Type.body, shape = RoundedCornerShape(Radius.md)) },
             confirmButton = {
                 TextButton(onClick = { renaming = false; vm.rename(name.trim()) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.save)) }
             },
@@ -190,7 +193,7 @@ fun ChatScreen(ui: UiState, vm: AppViewModel, paneOfTwo: Boolean = false) {
                 contentAlignment = Alignment.TopCenter) {
             Column(Modifier.widthIn(max = READING).windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars))
                 .padding(horizontal = Space.s12).padding(top = Space.s20, bottom = Space.s8)) {
-                if (ui.lost) Row(Modifier.fillMaxWidth().padding(horizontal = Space.s4), verticalAlignment = Alignment.CenterVertically) {
+                if (ui.lost) Row(Modifier.fillMaxWidth().padding(horizontal = Space.s4).semantics { liveRegion = LiveRegionMode.Polite }, verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.lost), Modifier.weight(1f), color = p.statusUrgent, style = Type.label)
                     TextButton(onClick = vm::reconnect, enabled = !ui.busy) { Text(stringResource(R.string.reconnect)) }
                 }
@@ -364,7 +367,7 @@ private fun ItemRow(item: Item, modifier: Modifier) {
             Spacer(Modifier.width(Space.s8))
             Text(item.detail, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = Type.caption, color = p.textSecondary)
         } }
-        is Notice -> Text(item.text, modifier.fillMaxWidth(), style = Type.label, color = p.statusUrgent)
+        is Notice -> Text(item.text, modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }, style = Type.label, color = p.statusUrgent)
         Stopped -> Text(stringResource(R.string.stopped), modifier, style = Type.labelStrong, color = p.textSecondary)
     }
 }
@@ -373,9 +376,9 @@ private fun ItemRow(item: Item, modifier: Modifier) {
 private fun AskCard(title: String, body: String, code: String, actions: @Composable () -> Unit) {
     val p = LocalPalette.current
     Column(
-        Modifier.fillMaxWidth().padding(bottom = Space.s8).clip(RoundedCornerShape(Radius.lg)).background(p.surfaceMuted).padding(Space.s16),
+        Modifier.fillMaxWidth().padding(bottom = Space.s8).clip(RoundedCornerShape(Radius.lg)).background(p.surfaceMuted).padding(Space.s16).semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Text(title, style = Type.bodyStrong)
+        Text(title, Modifier.semantics { heading() }, style = Type.bodyStrong)
         if (body.isNotBlank()) Text(body, Modifier.padding(top = Space.s4), style = Type.label, color = p.textSecondary)
         if (code.isNotBlank()) Text(code, Modifier.padding(top = Space.s8).fillMaxWidth().clip(RoundedCornerShape(Radius.sm))
             .background(p.surfaceBase).padding(Space.s12), maxLines = 6, overflow = TextOverflow.Ellipsis,
@@ -420,7 +423,7 @@ private fun Composer(
             Box(Modifier.weight(1f).heightIn(min = Touch.min).clip(RoundedCornerShape(Radius.composer)).background(p.surfaceMuted)
                 .padding(horizontal = Space.s20, vertical = Space.s12), contentAlignment = Alignment.CenterStart) {
                 if (text.isEmpty()) Text(hint, style = Type.body, color = p.textSecondary)
-                BasicTextField(text, { text = it }, Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                BasicTextField(text, { text = it }, Modifier.fillMaxWidth().semantics { contentDescription = hint }.onPreviewKeyEvent { e ->
                     // With a hardware keyboard, Enter sends and Shift+Enter breaks the line. The on-screen keyboard never reports this key.
                     if (e.key == Key.Enter && e.type == KeyEventType.KeyDown && !e.isShiftPressed && enabled && (text.isNotBlank() || attachments.isNotEmpty())) {
                         onSend(text.trim()); text = ""; true

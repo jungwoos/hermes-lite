@@ -44,6 +44,9 @@ private val EMPTY = JsonObject(emptyMap())
 
 fun JsonElement?.str(): String? = (this as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
 
+fun declinesNotShown(result: JsonElement?): Boolean =
+    (result as? JsonObject)?.get("declines_not_shown").str() == "true"
+
 fun parseFrame(text: String): Frame? {
     val o = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
     val id = o["id"].str()
@@ -137,8 +140,12 @@ class HermesClient(baseUrl: String) {
         })
         withTimeout(15_000) { ready.await() }
         // Older hosts don't know this call; they just never send server requests.
-        try { call("client.capabilities", buildJsonObject { put("server_requests", true) }) } catch (_: HermesException) {}
+        declines = try { declinesNotShown(call("client.capabilities", buildJsonObject { put("server_requests", true) })) } catch (_: HermesException) { false }
     }
+
+    /** True once the server said it understands 4404 "not shown" answers. */
+    @Volatile var declines: Boolean = false
+        private set
 
     suspend fun call(method: String, params: JsonObject = EMPTY): JsonElement {
         val ws = socket ?: throw HermesException(0, "not connected")
@@ -165,6 +172,14 @@ class HermesClient(baseUrl: String) {
         socket?.send(buildJsonObject {
             put("jsonrpc", "2.0"); put("id", requestId)
             put("error", buildJsonObject { put("code", -32601); put("message", "unsupported") })
+        }.toString())
+    }
+
+    /** Answers a window-only request with 4404 so the host knows this client shows no window. */
+    fun decline(requestId: String) {
+        socket?.send(buildJsonObject {
+            put("jsonrpc", "2.0"); put("id", requestId)
+            put("error", buildJsonObject { put("code", 4404); put("message", "not shown in Hermes Lite") })
         }.toString())
     }
 
